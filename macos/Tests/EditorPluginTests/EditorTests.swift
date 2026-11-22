@@ -287,6 +287,58 @@ final class EditorTests {
             try expectEqual(runtime.controllers[second.id]!.expandedDirectories, Set([canonicalFolder]))
         }
     }
+    @MainActor func testMovingFileKeepsOpenEditsAndUpdatesTree() throws {
+        try fixture { root in
+            let editor = try EditorWorkspace(folder: root)
+            let sourceFolder = try editor.createFolder(name: "Source", in: editor.root)
+            let targetFolder = try editor.createFolder(name: "Target", in: editor.root)
+            let tab = try editor.createFile(name: "Notes.md", in: sourceFolder)
+            tab.updateText("Unsaved edit")
+            let selection = NSRange(location: 3, length: 2)
+            tab.selection = selection
+
+            try editor.moveFile(tab.url, into: targetFolder)
+            let moved = targetFolder.appendingPathComponent("Notes.md")
+            try expectEqual(tab.url.path, moved.path)
+            try expectEqual(editor.selectedID, tab.id)
+            try expectEqual(try editor.openFile(moved).id, tab.id)
+            try expectTrue(tab.isDirty)
+            try expectEqual(tab.selection, selection)
+            try expectEqual(editor.listing[sourceFolder]?.map(\.name), [])
+            try expectEqual(editor.listing[targetFolder]?.map(\.name), ["Notes.md"])
+            try expectTrue(editor.expandedDirectories.contains(targetFolder))
+            try editor.save(tab)
+            try expectEqual(try String(contentsOf: moved, encoding: .utf8), "Unsaved edit")
+
+            try editor.moveFile(tab.url, into: editor.root)
+            try expectEqual(editor.listing[targetFolder]?.map(\.name), [])
+            try expectTrue(editor.listing[editor.root]?.contains { $0.name == "Notes.md" } == true)
+        }
+    }
+
+    @MainActor func testMoveRefusesCollisionAndOutsideFolder() throws {
+        try fixture { root in
+            try fixture { outside in
+                let editor = try EditorWorkspace(folder: root)
+                let target = try editor.createFolder(name: "Target", in: editor.root)
+                let source = try file("Notes.txt", "source", at: editor.root)
+                let existing = try file("Notes.txt", "existing", at: target)
+                let tab = try editor.openFile(source)
+                let link = editor.root.appendingPathComponent("Outside")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+
+                try expectThrows(try editor.moveFile(source, into: target))
+                try expectThrows(try editor.moveFile(source, into: link))
+                try expectThrows(try editor.moveFile(target, into: editor.root))
+                try editor.moveFile(source, into: editor.root)
+                try expectEqual(tab.url.path, source.path)
+                try expectEqual(try String(contentsOf: source, encoding: .utf8), "source")
+                try expectEqual(try String(contentsOf: existing, encoding: .utf8), "existing")
+                try expectFalse(FileManager.default.fileExists(atPath: outside.appendingPathComponent("Notes.txt").path))
+            }
+        }
+    }
+
     func testRenameValidatesNamesAndDoesNotOverwrite() throws {
         try fixture { root in
             let fs = try DiskEditorFileSystem(folder: root)
@@ -848,6 +900,7 @@ private final class FailingEditorFileSystem: EditorFileSystem {
     func create(name: String, in directory: URL) throws -> URL { try base.create(name: name, in: directory) }
     func createFolder(name: String, in directory: URL) throws -> URL { try base.createFolder(name: name, in: directory) }
     func rename(_ url: URL, to name: String) throws -> URL { try base.rename(url, to: name) }
+    func moveFile(_ url: URL, into directory: URL) throws -> URL { try base.moveFile(url, into: directory) }
     func trash(_ url: URL) throws { try base.trash(url) }
 }
 
@@ -884,6 +937,10 @@ private final class MutationEditorFileSystem: EditorFileSystem {
     func rename(_ url: URL, to name: String) throws -> URL {
         if failMutation { throw CocoaError(.fileWriteNoPermission) }
         return try base.rename(url, to: name)
+    }
+    func moveFile(_ url: URL, into directory: URL) throws -> URL {
+        if failMutation { throw CocoaError(.fileWriteNoPermission) }
+        return try base.moveFile(url, into: directory)
     }
     func trash(_ url: URL) throws {
         if failMutation { throw CocoaError(.fileWriteNoPermission) }

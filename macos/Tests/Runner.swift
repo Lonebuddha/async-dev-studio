@@ -149,6 +149,8 @@ struct Runner {
             ("editor independent file tabs", { try editor.testTabsAndIndependentInstances() }),
             ("editor directory expansion across collapse and refresh", { try editor.testDirectoryExpansionSurvivesCollapseAndRefresh() }),
             ("editor directory expansion retained per instance", { try editor.testDirectoryExpansionIsRetainedPerEditorInstance() }),
+            ("editor file move updates tree and open tab", { try editor.testMovingFileKeepsOpenEditsAndUpdatesTree() }),
+            ("editor file move rejects collisions and outside folders", { try editor.testMoveRefusesCollisionAndOutsideFolder() }),
             ("editor rename validation and collision protection", { try editor.testRenameValidatesNamesAndDoesNotOverwrite() }),
             ("editor symlink entry mutation boundaries", { try editor.testMutatingSymlinkAffectsLinkAndRejectsOutsideParents() }),
             ("editor folder rename retains buffers and tree", { try editor.testFolderRenameKeepsOpenBuffersAndExpandedTree() }),

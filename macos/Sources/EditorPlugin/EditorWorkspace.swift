@@ -190,6 +190,18 @@ public final class EditorWorkspace: ObservableObject {
         let entry = try fileSystem.canonicalEntry(url)
         return documents.filter { Self.contains($0.url, in: entry) }
     }
+    public func moveFile(_ url: URL, into directory: URL) throws {
+        let source = try fileSystem.canonicalEntry(url)
+        let destination = try fileSystem.moveFile(source, into: directory)
+        guard source.path != destination.path else { return }
+        for document in documents where document.url.path == source.path {
+            document.didMove(to: destination)
+        }
+        loadDirectory(source.deletingLastPathComponent())
+        let parent = destination.deletingLastPathComponent()
+        if parent.path == root.path { loadDirectory(root) }
+        else { setDirectoryExpanded(directory, expanded: true) }
+    }
     public func rename(_ url: URL, to name: String) throws {
         let source = try fileSystem.canonicalEntry(url)
         let destination = try fileSystem.rename(source, to: name)

@@ -18,6 +18,7 @@ public protocol EditorFileSystem {
     func create(name: String, in directory: URL) throws -> URL
     func createFolder(name: String, in directory: URL) throws -> URL
     func rename(_ url: URL, to name: String) throws -> URL
+    func moveFile(_ url: URL, into directory: URL) throws -> URL
     func trash(_ url: URL) throws
 }
 extension EditorFileSystem {
@@ -115,7 +116,19 @@ public struct DiskEditorFileSystem: EditorFileSystem {
     public func rename(_ url: URL, to name: String) throws -> URL {
         try validateName(name)
         let source = try canonicalEntry(url)
-        let destination = source.deletingLastPathComponent().appendingPathComponent(name)
+        return try moveEntry(source, to: source.deletingLastPathComponent().appendingPathComponent(name))
+    }
+    public func moveFile(_ url: URL, into directory: URL) throws -> URL {
+        let source = try canonicalEntry(url)
+        let parent = try canonicalFile(directory)
+        let values = try source.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory != true || values.isSymbolicLink == true else { throw EditorError.moveRequiresFile }
+        guard try parent.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+            throw EditorError.moveRequiresFolder
+        }
+        return try moveEntry(source, to: parent.appendingPathComponent(source.lastPathComponent))
+    }
+    private func moveEntry(_ source: URL, to destination: URL) throws -> URL {
         guard source.path != destination.path else { return source }
         // moveItem fails if the destination exists; never replace another item.
         try manager.moveItem(at: source, to: destination)

@@ -21,6 +21,7 @@ public struct EditorPlugin: AppPlugin {
 }
 public enum EditorError: Error, LocalizedError {
     case invalidFolder, outsideFolder, notText, tooLarge, changedOnDisk, unsavedChanges, invalidName, rootMutation
+    case moveRequiresFile, moveRequiresFolder
     case notMarkdown, pdfConversionFailed
     case invalidPDF, lockedPDF, createPDF, invalidImage, createImage
     public var errorDescription: String? {
@@ -33,6 +34,8 @@ public enum EditorError: Error, LocalizedError {
         case .unsavedChanges: return "Save or explicitly discard unsaved changes before continuing."
         case .invalidName: return "Enter a file or folder name without slashes, not . or .. ."
         case .rootMutation: return "The editor’s configured root folder cannot be renamed or deleted here."
+        case .moveRequiresFile: return "Drag a file to move it between folders."
+        case .moveRequiresFolder: return "Drop the file on a folder."
         case .invalidImage: return "This file couldn’t be opened as an image."
         case .createImage: return "New File creates text documents. Add an existing image to the folder to preview it."
         case .invalidPDF: return "This file couldn’t be opened as a PDF."

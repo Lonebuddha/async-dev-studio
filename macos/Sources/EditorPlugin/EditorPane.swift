@@ -4,6 +4,7 @@ import SwiftUI
 
 public struct EditorPane: View {
     @ObservedObject private var workspace: EditorWorkspace
+    @StateObject private var fileDrag = EditorTreeDrag()
     public init(workspace: EditorWorkspace) { self.workspace = workspace }
     public var body: some View {
         VStack(spacing: 0) {
@@ -11,14 +12,23 @@ public struct EditorPane: View {
                 VStack(spacing: 0) {
                     HStack {
                         Text(workspace.root.lastPathComponent).font(.headline).lineLimit(1).help(workspace.root.path)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .modifier(EditorFolderDropTarget(drag: fileDrag, directory: workspace.root))
                             .contextMenu { EditorCreationMenu(workspace: workspace, directory: workspace.root) }
-                        Spacer()
                         Button { workspace.refresh() } label: { Image(systemName: "arrow.clockwise") }.help("Refresh files")
                         Button { newFile(in: workspace.root) } label: { Image(systemName: "doc.badge.plus") }.help("New file")
                     }.padding(8)
                     List {
-                        EditorDirectoryRows(workspace: workspace, directory: workspace.root)
+                        EditorDirectoryRows(workspace: workspace, directory: workspace.root, fileDrag: fileDrag)
                     }.listStyle(.sidebar)
+                        .background {
+                            GeometryReader { geometry in
+                                let bounds = geometry.frame(in: .global)
+                                Color.clear
+                                    .onAppear { fileDrag.listBounds = bounds }
+                                    .onChange(of: bounds) { _, newBounds in fileDrag.listBounds = newBounds }
+                            }
+                        }
                 }.frame(minWidth: 150, idealWidth: 220, maxWidth: 400)
                 VStack(spacing: 0) {
                     if !workspace.documents.isEmpty {
@@ -54,16 +64,18 @@ public struct EditorPane: View {
 private struct EditorDirectoryRows: View {
     @ObservedObject var workspace: EditorWorkspace
     let directory: URL
+    let fileDrag: EditorTreeDrag
     var body: some View {
         ForEach(workspace.listing[directory] ?? []) { entry in
             if entry.isDirectory {
-                EditorFolderRow(workspace: workspace, entry: entry)
+                EditorFolderRow(workspace: workspace, entry: entry, fileDrag: fileDrag)
             } else {
                 Button {
                     do { try workspace.openFile(entry.url) } catch { workspace.error = error.localizedDescription }
                 } label: {
                     Label(entry.name, systemImage: "doc.text").lineLimit(1).help(entry.url.path)
                 }.buttonStyle(.plain)
+                    .modifier(EditorFileDragSource(workspace: workspace, file: entry.url, drag: fileDrag))
                     .contextMenu { EditorEntryMenu(workspace: workspace, entry: entry) }
             }
         }
@@ -72,6 +84,7 @@ private struct EditorDirectoryRows: View {
 private struct EditorFolderRow: View {
     @ObservedObject var workspace: EditorWorkspace
     let entry: EditorEntry
+    let fileDrag: EditorTreeDrag
     private var expanded: Binding<Bool> {
         Binding(
             get: { workspace.expandedDirectories.contains(entry.url) },
@@ -80,14 +93,83 @@ private struct EditorFolderRow: View {
     }
     var body: some View {
         DisclosureGroup(isExpanded: expanded) {
-            EditorDirectoryRows(workspace: workspace, directory: entry.url)
+            EditorDirectoryRows(workspace: workspace, directory: entry.url, fileDrag: fileDrag)
         } label: {
             Label(entry.name, systemImage: "folder").lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(EditorFolderDropTarget(drag: fileDrag, directory: entry.url))
                 .contextMenu {
                     EditorCreationMenu(workspace: workspace, directory: entry.url)
                     Divider()
                     EditorEntryMenu(workspace: workspace, entry: entry)
                 }
+        }
+    }
+}
+private final class EditorTreeDrag: ObservableObject {
+    @Published var target: URL?
+    var folders: [URL: CGRect] = [:]
+    var listBounds = CGRect.zero
+
+    func destination(at point: CGPoint, from file: URL, root: URL) -> URL? {
+        // Rows may extend outside the visible list as it scrolls. The header is
+        // a separate target, so rows cannot receive drops through the header.
+        let folder: URL?
+        if folders[root]?.contains(point) == true {
+            folder = root
+        } else if listBounds.contains(point) {
+            folder = folders.first { $0.key != root && $0.value.contains(point) }?.key
+        } else {
+            folder = nil
+        }
+        return folder?.path == file.deletingLastPathComponent().path ? nil : folder
+    }
+}
+private struct EditorFolderBounds: PreferenceKey {
+    static let defaultValue = CGRect.zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+private struct EditorFolderDropTarget: ViewModifier {
+    @ObservedObject var drag: EditorTreeDrag
+    let directory: URL
+
+    func body(content: Content) -> some View {
+        content
+            .background(drag.target == directory ? Color.accentColor.opacity(0.2) : .clear,
+                        in: RoundedRectangle(cornerRadius: 4))
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: EditorFolderBounds.self,
+                        value: geometry.frame(in: .global))
+                }
+            }
+            .onPreferenceChange(EditorFolderBounds.self) { drag.folders[directory] = $0 }
+            .onDisappear { drag.folders.removeValue(forKey: directory) }
+    }
+}
+private struct EditorFileDragSource: ViewModifier {
+    let workspace: EditorWorkspace
+    let file: URL
+    let drag: EditorTreeDrag
+    @GestureState private var dragging = false
+
+    func body(content: Content) -> some View {
+        content.highPriorityGesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                .updating($dragging) { _, active, _ in active = true }
+                .onChanged { value in
+                    drag.target = drag.destination(at: value.location, from: file, root: workspace.root)
+                }
+                .onEnded { value in
+                    drag.target = nil
+                    guard let destination = drag.destination(at: value.location, from: file, root: workspace.root) else { return }
+                    do { try workspace.moveFile(file, into: destination) }
+                    catch { workspace.error = error.localizedDescription }
+                }
+        )
+        .opacity(dragging ? 0.55 : 1)
+        .onChange(of: dragging) { _, active in
+            if !active { drag.target = nil }
         }
     }
 }
