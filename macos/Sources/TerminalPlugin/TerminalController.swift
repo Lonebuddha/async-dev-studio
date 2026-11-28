@@ -67,7 +67,26 @@ public final class TerminalController: NSObject, ObservableObject, TerminalViewD
 /// menu routing does not always consume AppKit terminal keyboard equivalents.
 final class StudioTerminalView: TerminalView {
     override func keyDown(with event: NSEvent) {
-        if event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let functionKey = event.charactersIgnoringModifiers?.unicodeScalars.first.map { Int($0.value) }
+        if modifiers == .shift {
+            // AppKit interprets Shift+Arrow as a selection command that SwiftTerm
+            // does not handle. Send xterm's shifted cursor sequence to the PTY.
+            let direction: String?
+            switch functionKey {
+            case NSUpArrowFunctionKey: direction = "A"
+            case NSDownArrowFunctionKey: direction = "B"
+            case NSRightArrowFunctionKey: direction = "C"
+            case NSLeftArrowFunctionKey: direction = "D"
+            default: direction = nil
+            }
+            if let direction {
+                selectNone()
+                send(txt: "\u{1b}[1;2" + direction)
+                return
+            }
+        }
+        if modifiers.isEmpty,
            let key = event.charactersIgnoringModifiers?.utf16.first,
            key == UInt16(NSHomeFunctionKey) || key == UInt16(NSEndFunctionKey) {
             selectNone()

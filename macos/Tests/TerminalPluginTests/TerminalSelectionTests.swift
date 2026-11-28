@@ -89,6 +89,32 @@ final class TerminalSelectionTests {
         }
     }
 
+    func testShiftArrowKeysReachCodex() throws {
+        _ = NSApplication.shared
+        let plugin = CodexPlugin()
+        let instance = AppInstance(appTypeID: plugin.descriptor.id, name: "Shift arrow keys",
+            configuration: try plugin.configurationData(shell: "/bin/sh", workingDirectory: "/tmp", startupCommands: []))
+        let controller = try plugin.makeController(for: instance)
+        let view = controller.view
+        let probe = WheelProbe()
+        view.terminalDelegate = probe
+
+        let arrows = [(NSLeftArrowFunctionKey, UInt16(123), "D"), (NSRightArrowFunctionKey, 124, "C"),
+                      (NSDownArrowFunctionKey, 125, "B"), (NSUpArrowFunctionKey, 126, "A")]
+        for mode in ["\u{1b}[?1l", "\u{1b}[?1h"] {
+            feed(mode, to: view)
+            for (functionKey, keyCode, suffix) in arrows {
+                let character = String(UnicodeScalar(functionKey)!)
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+                    modifierFlags: [.shift, .function, .numericPad], timestamp: 0, windowNumber: 0, context: nil,
+                    characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode)!
+                probe.output = ""
+                view.keyDown(with: event)
+                try expectEqual(probe.output, "\u{1b}[1;2" + suffix)
+            }
+        }
+    }
+
     func testHomeAndEndEditRealShellCommandLines() async throws {
         _ = NSApplication.shared
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
