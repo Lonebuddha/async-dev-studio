@@ -291,6 +291,8 @@ private struct EditorDocumentPane: View {
     @ObservedObject var workspace: EditorWorkspace
     @ObservedObject var document: EditorDocument
     @State private var exportedPDF: URL?
+    private var mode: MarkdownDisplayMode { document.isMarkdown ? document.markdownDisplayMode : .source }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -304,7 +306,7 @@ private struct EditorDocumentPane: View {
                     surface.window?.makeFirstResponder(surface.textView)
                     let item = NSMenuItem(); item.tag = NSTextFinder.Action.showFindInterface.rawValue
                     surface.textView.performFindPanelAction(item)
-                }.keyboardShortcut("f")
+                }.keyboardShortcut("f").disabled(mode == .preview)
                 if document.isMarkdown {
                     Button("Convert to PDF", systemImage: "doc.richtext") {
                         perform { exportedPDF = try workspace.convertToPDF(document) }
@@ -312,7 +314,33 @@ private struct EditorDocumentPane: View {
                 }
                 Spacer()
             }.padding(6)
-            EditorTextView(workspace: workspace, document: document)
+            if document.isMarkdown {
+                HStack {
+                    Picker("Markdown view", selection: $document.markdownDisplayMode) {
+                        Text("Source").tag(MarkdownDisplayMode.source)
+                        Text("Preview").tag(MarkdownDisplayMode.preview)
+                        Text("Side by Side").tag(MarkdownDisplayMode.sideBySide)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    Spacer()
+                }.padding([.horizontal, .bottom], 6)
+                Divider()
+                HStack(spacing: 0) {
+                    if mode != .preview {
+                        EditorTextView(workspace: workspace, document: document)
+                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    if mode == .sideBySide { Divider() }
+                    if mode != .source {
+                        MarkdownPreview(text: document.text)
+                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            } else {
+                EditorTextView(workspace: workspace, document: document)
+            }
             Divider()
             HStack {
                 Text(document.url.path).lineLimit(1).truncationMode(.middle)
@@ -320,7 +348,8 @@ private struct EditorDocumentPane: View {
                 if let exportedPDF {
                     Text("PDF saved").help(exportedPDF.path)
                 }
-                Text(position); Text(document.encodingName); Text(document.isDirty ? "Modified" : "Saved")
+                if mode != .preview { Text(position) }
+                Text(document.encodingName); Text(document.isDirty ? "Modified" : "Saved")
             }.font(.caption).foregroundStyle(.secondary).padding(5)
         }
         .onChange(of: document.text) { exportedPDF = nil }

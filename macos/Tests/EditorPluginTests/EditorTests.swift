@@ -5,6 +5,21 @@ import PDFKit
 @testable import EditorPlugin
 
 final class EditorTests {
+    @MainActor func testMarkdownPreviewRendersFormattedText() throws {
+        let markdown = "# Heading\n\n**Important** and `code`\n\n[Web](https://example.com) [Local](file:///tmp/example)"
+        let rendered = try MarkdownRenderer.render(markdown, style: .preview)
+        try expectEqual(rendered.string, "Heading\nImportant and code\nWeb Local")
+
+        let text = rendered.string as NSString
+        let heading = rendered.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        let bodyFont = rendered.attribute(.font, at: text.range(of: "and").location, effectiveRange: nil) as? NSFont
+        let headingFont = rendered.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        try expectEqual(heading?.headerLevel, 1)
+        try expectTrue((headingFont?.pointSize ?? 0) > (bodyFont?.pointSize ?? 0))
+        try expectNotNil(rendered.attribute(.link, at: text.range(of: "Web").location, effectiveRange: nil))
+        try expectNil(rendered.attribute(.link, at: text.range(of: "Local").location, effectiveRange: nil))
+    }
+
     @MainActor func testNativeImageTabsOpenAndReload() throws {
         _ = NSApplication.shared
         try fixture { root in

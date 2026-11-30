@@ -89,6 +89,8 @@ Drag a file onto a folder name in the tree or onto the root name above it to mov
 
 Selecting a PDF or an image such as PNG, JPEG, or GIF in the file tree opens it in a read-only tab alongside text files. Use **Refresh from Disk** to load a newer copy. Password-protected PDFs that require unlocking can be opened in Preview.
 
+Markdown tabs offer **Source**, **Preview**, and **Side by Side**. The read-only preview renders the current editor text, including unsaved edits. Each open tab remembers its view mode. Images appear as alt text.
+
 Markdown files (`.md` or `.markdown`, case insensitive) have a **Convert to PDF** toolbar button. It exports the current buffer, including unsaved edits, to a paginated A4 PDF in the same folder: `notes.md` becomes `notes.pdf`. An existing PDF is replaced atomically without confirmation. The Markdown file, dirty state, and selection remain unchanged; the tree refreshes and the footer confirms **PDF saved**. Headings, emphasis, lists, code, quotes, and tables are formatted using native frameworks. Images use their alt text; remote resources are not fetched. Export failures preserve the previous PDF and report an editor error.
 
 ## Instance and tab lifecycle

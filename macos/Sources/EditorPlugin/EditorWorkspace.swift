@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 public enum EditorCloseDecision { case save, discard, cancel }
 
+enum MarkdownDisplayMode: Hashable { case source, preview, sideBySide }
+
 @MainActor
 public final class EditorDocument: ObservableObject, Identifiable {
     enum Preview {
@@ -17,6 +19,7 @@ public final class EditorDocument: ObservableObject, Identifiable {
     @Published public private(set) var url: URL
     @Published public private(set) var text: String
     @Published public private(set) var savedText: String
+    @Published var markdownDisplayMode: MarkdownDisplayMode = .source
     @Published public var selection = NSRange(location: 0, length: 0)
     public var isDirty: Bool { text != savedText }
     public var isMarkdown: Bool { preview == nil && ["md", "markdown"].contains(url.pathExtension.lowercased()) }
