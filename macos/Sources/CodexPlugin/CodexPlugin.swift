@@ -25,8 +25,13 @@ public final class CodexPlugin: TerminalAppPlugin {
         let notification = try sessions.notificationConfiguration(for: instance.id)
         let bundledCLI = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
         let launcher = executable ?? (FileManager.default.isExecutableFile(atPath: bundledCLI) ? bundledCLI : "codex")
-        var command = "exec " + CodexSessionStore.quote(launcher)
-        if let sessionID { command += " resume " + CodexSessionStore.quote(sessionID.uuidString.lowercased()) }
+        let cli = CodexSessionStore.quote(launcher)
+        var command = "exec " + cli
+        if let sessionID {
+            let recovery = try sessions.recoveryLauncher(for: instance.id)
+            command = "exec /bin/sh " + CodexSessionStore.quote(recovery) + " " + cli
+                + " resume " + CodexSessionStore.quote(sessionID.uuidString.lowercased())
+        }
         command += " --no-alt-screen --dangerously-bypass-approvals-and-sandbox -c " + CodexSessionStore.quote(notification)
         configuration.startupCommands = [command]
         return configuration

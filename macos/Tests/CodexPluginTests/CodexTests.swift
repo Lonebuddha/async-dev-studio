@@ -37,6 +37,7 @@ final class CodexTests {
         let wrapper = root.appendingPathComponent("fake codex")
         let binary = URL(fileURLWithPath: CommandLine.arguments[0], relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)).standardizedFileURL.path
         try ("#!/bin/sh\nexport STUDIO_FAKE_CODEX_DIR=" + CodexSessionStore.quote(root.path)
+            + "\nif [ \"$1\" = resume ] && [ -f \"$STUDIO_FAKE_CODEX_DIR/reject-resume\" ]; then exit 1; fi"
             + "\nexec " + CodexSessionStore.quote(binary) + " --fake-codex \"$@\"\n")
             .write(to: wrapper, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper.path)
@@ -89,7 +90,51 @@ final class CodexTests {
         try await run(changed, using: restarted)
         try expectNotEqual(try store.sessionID(for: first.id, workingDirectory: other.path), id)
         try Data("broken".utf8).write(to: store.recordURL(for: first.id))
-        try expectThrows(try restarted.launchConfiguration(for: changed))
+        try expectFalse(try restarted.launchConfiguration(for: changed).startupCommands[0].contains(" resume "))
+        try expectEqual(String(decoding: try Data(contentsOf: store.recordURL(for: first.id)), as: UTF8.self), "broken")
+        try await run(changed, using: restarted)
+        let previous = try store.sessionID(for: first.id, workingDirectory: other.path)
+        try expectNotNil(previous)
+        try Data().write(to: root.appendingPathComponent("reject-resume"))
+        try await run(changed, using: restarted)
+        let replacement = try store.sessionID(for: first.id, workingDirectory: other.path)
+        try expectNotNil(replacement)
+        try expectNotEqual(previous, replacement)
+    }
+
+    func testRecoversMainThreadFromBackgroundAgent() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = CodexSessionStore(directory: root.appendingPathComponent("records"), codexHome: root)
+        let instance = UUID()
+        let main = UUID()
+        let child = UUID()
+        let grandchild = UUID()
+
+        func rollout(_ id: UUID, source: Any, cwd: String, folder: String) throws {
+            let directory = root.appendingPathComponent(folder)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = directory.appendingPathComponent("rollout-fixture-" + id.uuidString.lowercased() + ".jsonl")
+            let meta: [String: Any] = ["type": "session_meta", "payload": ["id": id.uuidString, "source": source, "cwd": cwd]]
+            try (JSONSerialization.data(withJSONObject: meta) + Data("\n".utf8)).write(to: url)
+        }
+        func agent(of parent: UUID) -> [String: Any] {
+            ["subagent": ["thread_spawn": ["parent_thread_id": parent.uuidString]]]
+        }
+
+        _ = try store.notificationConfiguration(for: instance)
+        let record = try JSONSerialization.data(withJSONObject: ["session_id": grandchild.uuidString, "cwd": root.path])
+        try record.write(to: store.recordURL(for: instance))
+        try rollout(grandchild, source: agent(of: child), cwd: root.path, folder: "sessions/2026/12/03")
+        try rollout(child, source: agent(of: main), cwd: root.path, folder: "sessions/2026/12/03")
+        try expectNil(try store.sessionID(for: instance, workingDirectory: root.path))
+
+        try rollout(main, source: "cli", cwd: root.path, folder: "archived_sessions")
+        try expectEqual(try store.sessionID(for: instance, workingDirectory: root.path), main)
+        try rollout(main, source: "cli", cwd: root.appendingPathComponent("other").path, folder: "archived_sessions")
+        try expectNil(try store.sessionID(for: instance, workingDirectory: root.path))
+        try rollout(main, source: agent(of: child), cwd: root.path, folder: "archived_sessions")
+        try expectNil(try store.sessionID(for: instance, workingDirectory: root.path))
     }
 
     func testNotificationRejectsOtherEventsAndMalformedInput() throws {

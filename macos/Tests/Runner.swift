@@ -68,6 +68,7 @@ struct Runner {
             ("image viewer persistence and runtime isolation", { try ImageTests().testConfigurationPersistenceAndRuntimeIsolation() }),
             ("Codex configuration and shared terminal base", { try CodexTests().testConfigurationAndValidation() }),
             ("Codex per-instance resume across process restart", { try await CodexTests().testSessionIsolationAndRestart() }),
+            ("Codex recovers the main thread from a background agent", { try CodexTests().testRecoversMainThreadFromBackgroundAgent() }),
             ("Codex notification validation", { try CodexTests().testNotificationRejectsOtherEventsAndMalformedInput() }),
             ("Claude configuration and terminal base", { try ClaudeTests().testConfigurationAndSharedBase() }),
             ("Claude session resume across process restart", { try await ClaudeTests().testNewSessionAndResumeAcrossStoreAndProcessRestart() }),
