@@ -4,11 +4,11 @@ import TerminalPlugin
 
 public final class CodexPlugin: TerminalAppPlugin {
     public let sessions: CodexSessionStore
-    private let executable: String
+    private let executable: String?
     public override var configurationSummary: String? {
         "Codex starts automatically with unrestricted permissions and resumes this instance’s conversation after its first completed response."
     }
-    public init(sessions: CodexSessionStore = CodexSessionStore(), executable: String = "codex") {
+    public init(sessions: CodexSessionStore = CodexSessionStore(), executable: String? = nil) {
         self.sessions = sessions
         self.executable = executable
         super.init(id: "codex", name: "Codex")
@@ -23,7 +23,9 @@ public final class CodexPlugin: TerminalAppPlugin {
         var configuration = try decodeConfiguration(instance.configuration)
         let sessionID = try sessions.sessionID(for: instance.id, workingDirectory: configuration.workingDirectory)
         let notification = try sessions.notificationConfiguration(for: instance.id)
-        var command = "exec " + CodexSessionStore.quote(executable)
+        let bundledCLI = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+        let launcher = executable ?? (FileManager.default.isExecutableFile(atPath: bundledCLI) ? bundledCLI : "codex")
+        var command = "exec " + CodexSessionStore.quote(launcher)
         if let sessionID { command += " resume " + CodexSessionStore.quote(sessionID.uuidString.lowercased()) }
         command += " --no-alt-screen --dangerously-bypass-approvals-and-sandbox -c " + CodexSessionStore.quote(notification)
         configuration.startupCommands = [command]

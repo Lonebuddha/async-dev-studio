@@ -16,6 +16,14 @@ final class CodexTests {
         try expectThrows(try plugin.validate(configuration: CodexConfiguration(shell: "/missing").encoded()))
         var future = CodexConfiguration(); future.version = 99
         try expectThrows(try plugin.validate(configuration: future.encoded()))
+        let records = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: records) }
+        let defaultPlugin = CodexPlugin(sessions: CodexSessionStore(directory: records))
+        let instance = AppInstance(appTypeID: "codex", name: "Default launcher", configuration: data)
+        let bundledCLI = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+        let expected = FileManager.default.isExecutableFile(atPath: bundledCLI) ? bundledCLI : "codex"
+        let launch = try defaultPlugin.launchConfiguration(for: instance)
+        try expectTrue(launch.startupCommands[0].hasPrefix("exec " + CodexSessionStore.quote(expected) + " "))
         let registry = PluginRegistry()
         try registry.register(TerminalPlugin()); try registry.register(plugin)
         try expectEqual(registry.descriptors.map(\.id), ["codex", "terminal"])
