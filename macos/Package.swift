@@ -22,7 +22,8 @@ let package = Package(
         .target(name: "TerminalPlugin", dependencies: ["StudioKernel", "PTYSupport", .product(name: "SwiftTerm", package: "SwiftTerm")]),
         .target(name: "ClaudePlugin", dependencies: ["StudioKernel", "TerminalPlugin"]),
         .target(name: "CodexPlugin", dependencies: ["StudioKernel", "TerminalPlugin"]),
-        .executableTarget(name: "AsyncDevStudio", dependencies: ["StudioKernel", "StudioPresentation", "TerminalPlugin", "BrowserPlugin", "EditorPlugin", "StudioPlatform", "TeamsPlugin", "ClaudePlugin", "CodexPlugin", "ImagePlugin"]),
-        .executableTarget(name: "StudioTests", dependencies: ["StudioKernel", "StudioPresentation", "TerminalPlugin", "BrowserPlugin", "EditorPlugin", "StudioPlatform", "TeamsPlugin", "ClaudePlugin", "CodexPlugin", "ImagePlugin"], path: "Tests")
+        .target(name: "SSHProxyPlugin", dependencies: ["StudioKernel", "TerminalPlugin"]),
+        .executableTarget(name: "AsyncDevStudio", dependencies: ["StudioKernel", "StudioPresentation", "TerminalPlugin", "BrowserPlugin", "EditorPlugin", "StudioPlatform", "TeamsPlugin", "ClaudePlugin", "CodexPlugin", "ImagePlugin", "SSHProxyPlugin"]),
+        .executableTarget(name: "StudioTests", dependencies: ["StudioKernel", "StudioPresentation", "TerminalPlugin", "BrowserPlugin", "EditorPlugin", "StudioPlatform", "TeamsPlugin", "ClaudePlugin", "CodexPlugin", "ImagePlugin", "SSHProxyPlugin"], path: "Tests")
     ]
 )

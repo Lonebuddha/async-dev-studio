@@ -66,6 +66,7 @@ struct Runner {
             ("image viewer decoding and thumbnails", { try ImageTests().testDecodingThumbnailsAndCorruptFiles() }),
             ("image viewer fit, anchored zoom and pan", { try ImageTests().testFitZoomAndPan() }),
             ("image viewer persistence and runtime isolation", { try ImageTests().testConfigurationPersistenceAndRuntimeIsolation() }),
+            ("SSH proxy validates configuration and forwarding", { try SSHProxyTests().testValidationAndForwarding() }),
             ("Codex configuration and shared terminal base", { try CodexTests().testConfigurationAndValidation() }),
             ("Codex per-instance resume across process restart", { try await CodexTests().testSessionIsolationAndRestart() }),
             ("Codex recovers the main thread from a background agent", { try CodexTests().testRecoversMainThreadFromBackgroundAgent() }),
@@ -201,6 +202,7 @@ struct Runner {
             tests.append(("image viewer native canvas keyboard and fit", { try ImageTests().testNativeCanvasNavigationAndFit() }))
         }
         if ProcessInfo.processInfo.environment["STUDIO_TERMINAL_NATIVE_TESTS"] == "1" {
+            tests.append(("SSH proxy starts saved instances, reconnects and stops", { try await SSHProxyTests().testStartupAndReconnectThroughPTY() }))
             tests.append(("Codex shared terminal runtime and resume", { try await CodexTests().testSessionIsolationAndRestart(nativeRuntime: true) }))
             tests.append(("Claude shared terminal lifecycle and reconfiguration", { try await ClaudeTests().testSharedRuntimeRestartsAndConfigurationChanges() }))
             let selection = TerminalSelectionTests()

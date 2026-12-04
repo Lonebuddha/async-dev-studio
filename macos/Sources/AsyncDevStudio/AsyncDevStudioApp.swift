@@ -10,6 +10,7 @@ import TeamsPlugin
 import EditorPlugin
 import ImagePlugin
 import StudioPlatform
+import SSHProxyPlugin
 
 @main
 struct AsyncDevStudioApp: App {
@@ -54,6 +55,12 @@ struct AsyncDevStudioApp: App {
             .alert("Application update", isPresented: Binding(get: { updates.failure != nil }, set: { if !$0 { updates.dismissFailure() } })) {
                 Button("OK") { updates.dismissFailure() }
             } message: { Text(updates.failure ?? "") }
+            .alert("Couldn’t start an SSH proxy", isPresented: Binding(
+                get: { application.proxyStartupError != nil },
+                set: { if !$0 { application.proxyStartupError = nil } }
+            )) {
+                Button("OK") { application.proxyStartupError = nil }
+            } message: { Text(application.proxyStartupError ?? "") }
         }
         .defaultSize(width: 960, height: 640)
         .windowToolbarStyle(.unified(showsTitle: false))
@@ -203,13 +210,14 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
 
 @MainActor
 final class ApplicationModel: ObservableObject {
-    let terminals = TerminalRuntime(plugins: [TerminalPlugin(), ClaudePlugin(), CodexPlugin()])
+    let terminals = TerminalRuntime(plugins: [TerminalPlugin(), ClaudePlugin(), CodexPlugin(), SSHProxyPlugin()])
     let editors = EditorRuntime()
     let images = ImageRuntime()
     let browsers = BrowserRuntime(directory: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/AsyncDevStudio/BrowserNavigation"), plugins: [BrowserPlugin(), TeamsPlugin()])
     @Published private(set) var workspace: WorkspaceModel?
     @Published private(set) var startupError: String?
+    @Published var proxyStartupError: String?
 
     init() { load() }
 
@@ -226,12 +234,16 @@ final class ApplicationModel: ObservableObject {
             try plugins.register(TerminalPlugin())
             try plugins.register(ClaudePlugin())
             try plugins.register(CodexPlugin())
+            try plugins.register(SSHProxyPlugin())
             try plugins.register(BrowserPlugin())
             try plugins.register(TeamsPlugin())
             try plugins.register(EditorPlugin())
             try plugins.register(ImagePlugin())
-            workspace = WorkspaceModel(kernel: try ProjectKernel(store: JSONProjectStore(fileURL: file), plugins: plugins))
+            let model = WorkspaceModel(kernel: try ProjectKernel(store: JSONProjectStore(fileURL: file), plugins: plugins))
+            workspace = model
             startupError = nil
+            let failures = SSHProxyPlugin.startSaved(in: model.projects, runtime: terminals)
+            proxyStartupError = failures.isEmpty ? nil : failures.joined(separator: "\n")
         } catch {
             workspace = nil
             startupError = error.localizedDescription
@@ -246,6 +258,7 @@ struct WorkspaceView: View {
     @ObservedObject var editors: EditorRuntime
     @ObservedObject var images: ImageRuntime
     @State private var editing: TerminalEditRequest?
+    @State private var editingSSHProxy: SSHProxyEditRequest?
     @State private var editingBrowser: BrowserEditRequest?
     @State private var editingEditor: EditorEditRequest?
     @State private var editingImage: ImageEditRequest?
@@ -266,6 +279,9 @@ struct WorkspaceView: View {
                                 .buttonStyle(.plain)
                                 .contextMenu {
                                     Button("Open") { open(instance) }
+                                    if instance.appTypeID == SSHProxyPlugin.id, terminals.controllers[instance.id]?.session.processID != nil {
+                                        Button("Stop…") { stop(instance) }
+                                    }
                                     Button("Configure…") { configure(instance, projectID: project.id) }
                                     Button("Delete…", role: .destructive) { delete(instance) }
                                 }
@@ -288,6 +304,7 @@ struct WorkspaceView: View {
                                 Button("Add Terminal…") { editing = TerminalEditRequest(projectID: project.id, instance: nil) }
                                 Button("Add Claude…") { editing = TerminalEditRequest(projectID: project.id, instance: nil, plugin: ClaudePlugin()) }
                                 Button("Add Codex…") { editing = TerminalEditRequest(projectID: project.id, instance: nil, plugin: CodexPlugin()) }
+                                Button("Add SSH Proxy…") { editingSSHProxy = SSHProxyEditRequest(projectID: project.id, instance: nil) }
                                 Button("Add Browser…") { editingBrowser = BrowserEditRequest(projectID: project.id, instance: nil) }
                                 Button("Add Teams…") { editingBrowser = BrowserEditRequest(projectID: project.id, instance: nil, plugin: TeamsPlugin()) }
                                 Button("Add Text Editor…") { editingEditor = EditorEditRequest(projectID: project.id, instance: nil) }
@@ -350,6 +367,7 @@ struct WorkspaceView: View {
                                     Button("Add Browser…") { editingBrowser = BrowserEditRequest(projectID: project.id, instance: nil) }
                                 }
                                 HStack {
+                                    Button("Add SSH Proxy…") { editingSSHProxy = SSHProxyEditRequest(projectID: project.id, instance: nil) }
                                     Button("Add Teams…") { editingBrowser = BrowserEditRequest(projectID: project.id, instance: nil, plugin: TeamsPlugin()) }
                                     Button("Add Text Editor…") { editingEditor = EditorEditRequest(projectID: project.id, instance: nil) }
                                     Button("Add Image Viewer…") { editingImage = ImageEditRequest(projectID: project.id, instance: nil) }
@@ -397,6 +415,10 @@ struct WorkspaceView: View {
                 } label: { Label("Add Codex", systemImage: "chevron.left.forwardslash.chevron.right") }
                     .disabled(model.selectedProjectID == nil)
                 Button {
+                    if let id = model.selectedProjectID { editingSSHProxy = SSHProxyEditRequest(projectID: id, instance: nil) }
+                } label: { Label("Add SSH Proxy", systemImage: "lock.shield") }
+                    .disabled(model.selectedProjectID == nil)
+                Button {
                     if let id = model.selectedProjectID { editingBrowser = BrowserEditRequest(projectID: id, instance: nil) }
                 } label: { Label("Add Browser", systemImage: "globe") }
                     .disabled(model.selectedProjectID == nil)
@@ -435,6 +457,17 @@ struct WorkspaceView: View {
                     try terminals.configure(AppInstance(id: instance.id, appTypeID: instance.appTypeID, name: name, configuration: data))
                 } else {
                     _ = try model.createInstance(projectID: request.projectID, appTypeID: request.plugin.descriptor.id, name: name, configuration: data)
+                }
+            }
+        }
+        .sheet(item: $editingSSHProxy) { request in
+            SSHProxyConfigurationView(request: request) { name, data in
+                if let instance = request.instance {
+                    try model.updateInstance(id: instance.id, name: name, configuration: data)
+                    try terminals.configure(AppInstance(id: instance.id, appTypeID: instance.appTypeID, name: name, configuration: data))
+                } else {
+                    let instance = try model.createInstance(projectID: request.projectID, appTypeID: SSHProxyPlugin.id, name: name, configuration: data)
+                    open(instance)
                 }
             }
         }
@@ -528,6 +561,7 @@ struct WorkspaceView: View {
         switch instance.appTypeID {
         case "terminal": Image(systemName: "terminal")
         case "claude": Image(systemName: "sparkles")
+        case SSHProxyPlugin.id: Image(systemName: "lock.shield")
         case "codex": Image(systemName: "chevron.left.forwardslash.chevron.right")
         case "browser": Image(systemName: "globe")
         case "teams": TeamsIcon()
@@ -550,12 +584,15 @@ struct WorkspaceView: View {
         if let plugin = browsers.plugin(for: instance.appTypeID) { editingBrowser = BrowserEditRequest(projectID: projectID, instance: instance, plugin: plugin) }
         else if instance.appTypeID == "editor" { editingEditor = EditorEditRequest(projectID: projectID, instance: instance) }
         else if instance.appTypeID == "images" { editingImage = ImageEditRequest(projectID: projectID, instance: instance) }
+        else if instance.appTypeID == SSHProxyPlugin.id { editingSSHProxy = SSHProxyEditRequest(projectID: projectID, instance: instance) }
         else if let plugin = terminals.plugin(for: instance.appTypeID) { editing = TerminalEditRequest(projectID: projectID, instance: instance, plugin: plugin) }
     }
     private func confirmStop(_ instance: AppInstance, title: String) -> Bool {
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = "This will stop the shell and its running commands."
+        alert.informativeText = instance.appTypeID == SSHProxyPlugin.id
+            ? "This will disconnect the SSH tunnel and stop its retries."
+            : "This will stop the shell and its running commands."
         alert.addButton(withTitle: "Stop")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn

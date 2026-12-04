@@ -79,6 +79,12 @@ Passwords and tokens are stored through the operating system's credential storag
 
 Teams is a built-in app type derived from the browser. Its instances appear directly under their projects with the Teams icon and open Teams by default. They inherit browser navigation, tab behavior, independent persistent profiles, and remembered logins. Teams-specific browser identification and rejection-page recovery belong to this app type, keeping the generic browser independent of Teams.
 
+## SSH Proxy instances
+
+Choose **Add SSH Proxy** from a project. Enter the SSH server or SSH config alias, SSH username and port, and optionally the path to a private key. Set the destination host and port as seen by the SSH server. Point the database client at `127.0.0.1` and the configured local port. An instance stores the key path. OpenSSH handles host verification, authentication, and any prompts in the proxy tab.
+
+**Keep online** starts the proxy when Studio opens, including when a different project is selected. Started proxies retry automatically after a disconnect. For unattended reconnects, use an SSH key available through your SSH agent or macOS Keychain. Stop the proxy or close its tab to disconnect it and cancel retries.
+
 ## Text editor instances
 
 Each text editor instance is configured with a folder. Inside its instance tab, a resizable left pane shows that folder’s files and subfolders, and a right pane contains a separate tab for each open file. Opening a file again selects its existing tab. Switching files or instances keeps their editing buffers, selections, and undo histories independent.

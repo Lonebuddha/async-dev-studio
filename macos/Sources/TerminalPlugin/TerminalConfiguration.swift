@@ -6,6 +6,10 @@ public struct TerminalConfiguration: Codable, Equatable {
     public var shell: String
     public var workingDirectory: String
     public var startupCommands: [String]
+    /// Optional process arguments supplied by a plugin when preparing a launch.
+    /// Saved terminal configurations always start an interactive login shell.
+    public var launchArguments: [String]? = nil
+    private enum CodingKeys: String, CodingKey { case version, shell, workingDirectory, startupCommands }
 
     public init(shell: String = "/bin/zsh", workingDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path, startupCommands: [String] = []) {
         self.shell = shell; self.workingDirectory = workingDirectory; self.startupCommands = startupCommands
@@ -23,11 +27,14 @@ public struct TerminalConfiguration: Codable, Equatable {
               FileManager.default.isReadableFile(atPath: workingDirectory) else {
             throw TerminalError.invalidConfiguration("Choose an accessible working directory using its absolute path.")
         }
+        guard launchArguments?.contains(where: { $0.contains("\0") }) != true else {
+            throw TerminalError.invalidConfiguration("Launch arguments cannot contain null characters.")
+        }
         guard !startupCommands.contains(where: { $0.contains("\0") }) else {
             throw TerminalError.invalidConfiguration("Startup commands cannot contain null characters.")
         }
     }
-    public var arguments: [String] { ["-il"] }
+    public var arguments: [String] { launchArguments ?? ["-il"] }
 
     /// Queue one compound command for the interactive shell to read after its
     /// normal startup files. A second shell would lose functions/local variables
