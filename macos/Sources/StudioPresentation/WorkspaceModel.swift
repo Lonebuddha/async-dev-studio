@@ -14,6 +14,7 @@ public final class WorkspaceModel: ObservableObject {
     @Published public var isDeletingProject = false
     @Published public var isTerminating = false
     @Published public var draftName = ""
+    @Published public var draftDefaultFolder = ""
     @Published public private(set) var creationError: String?
     @Published private var tabs: [UUID: [UUID]] = [:]
     @Published private var selections: [UUID: UUID] = [:]
@@ -46,12 +47,14 @@ public final class WorkspaceModel: ObservableObject {
     public func beginCreatingProject() {
         guard !isCreatingProject, !isDeletingProject, !isTerminating else { return }
         draftName = ""
+        draftDefaultFolder = ""
         creationError = nil
         isCreatingProject = true
     }
 
     public func cancelCreatingProject() {
         draftName = ""
+        draftDefaultFolder = ""
         creationError = nil
         isCreatingProject = false
     }
@@ -59,12 +62,10 @@ public final class WorkspaceModel: ObservableObject {
     public func createProject() {
         guard isCreatingProject else { return }
         do {
-            let project = try kernel.createProject(name: draftName)
+            let project = try kernel.createProject(name: draftName, defaultFolder: draftDefaultFolder)
             projects = kernel.projects
             selectedProjectID = project.id
-            draftName = ""
-            creationError = nil
-            isCreatingProject = false
+            cancelCreatingProject()
         } catch {
             creationError = error.localizedDescription
         }

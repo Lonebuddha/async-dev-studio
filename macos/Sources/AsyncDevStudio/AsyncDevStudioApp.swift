@@ -451,7 +451,7 @@ struct WorkspaceView: View {
             CreateProjectView(model: model)
         }
         .sheet(item: $editing) { request in
-            TerminalConfigurationView(request: request) { name, data in
+            TerminalConfigurationView(request: request, defaultFolder: defaultFolder(for: request.projectID)) { name, data in
                 if let instance = request.instance {
                     try model.updateInstance(id: instance.id, name: name, configuration: data)
                     try terminals.configure(AppInstance(id: instance.id, appTypeID: instance.appTypeID, name: name, configuration: data))
@@ -481,7 +481,7 @@ struct WorkspaceView: View {
             }
         }
         .sheet(item: $editingImage) { request in
-            ImageConfigurationView(request: request) { name, configuration in
+            ImageConfigurationView(request: request, defaultFolder: defaultFolder(for: request.projectID)) { name, configuration in
                 if let instance = request.instance {
                     let folder = URL(fileURLWithPath: configuration.folder).standardizedFileURL.resolvingSymlinksInPath()
                     let changingFolder = images.controllers[instance.id].map { $0.root != folder } ?? false
@@ -493,7 +493,7 @@ struct WorkspaceView: View {
             }
         }
         .sheet(item: $editingEditor) { request in
-            EditorConfigurationView(request: request) { name, configuration in
+            EditorConfigurationView(request: request, defaultFolder: defaultFolder(for: request.projectID)) { name, configuration in
                 if let instance = request.instance {
                     let folder = URL(fileURLWithPath: configuration.folder).standardizedFileURL.resolvingSymlinksInPath()
                     let changingFolder = editors.controllers[instance.id].map { $0.root != folder } ?? false
@@ -508,6 +508,10 @@ struct WorkspaceView: View {
         .alert("Couldn’t complete action", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
             Button("OK") { actionError = nil }
         } message: { Text(actionError ?? "") }
+    }
+
+    private func defaultFolder(for projectID: UUID) -> String? {
+        model.projects.first { $0.id == projectID }?.defaultFolder
     }
 
     private func deleteProject(_ project: Project) {
@@ -656,6 +660,7 @@ struct WorkspaceView: View {
 struct CreateProjectView: View {
     @ObservedObject var model: WorkspaceModel
     @FocusState private var nameIsFocused: Bool
+    @State private var pickerError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -665,8 +670,13 @@ struct CreateProjectView: View {
                     .focused($nameIsFocused)
                     .onSubmit(model.createProject)
                     .accessibilityIdentifier("projectName")
+                HStack {
+                    TextField("Default folder", text: $model.draftDefaultFolder, prompt: Text("Optional"))
+                        .accessibilityIdentifier("projectDefaultFolder")
+                    DirectoryPickerButton(path: $model.draftDefaultFolder) { pickerError = $0 }
+                }
             }
-            if let error = model.creationError {
+            if let error = model.creationError ?? pickerError {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("creationError")
             }
@@ -680,7 +690,8 @@ struct CreateProjectView: View {
             }
         }
         .padding(24)
-        .frame(width: 420)
+        .frame(width: 540)
         .onAppear { nameIsFocused = true }
+        .onChange(of: model.draftDefaultFolder) { pickerError = nil }
     }
 }

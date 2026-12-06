@@ -22,13 +22,13 @@ struct TerminalConfigurationView: View {
     @State private var error: String?
     @FocusState private var nameFocused: Bool
 
-    init(request: TerminalEditRequest, save: @escaping (String, Data) throws -> Void) {
+    init(request: TerminalEditRequest, defaultFolder: String? = nil, save: @escaping (String, Data) throws -> Void) {
         self.request = request
         self.save = save
         let config = request.instance.flatMap { try? request.plugin.decodeConfiguration($0.configuration) } ?? TerminalConfiguration()
         _name = State(initialValue: request.instance?.name ?? (request.plugin.supportsStartupCommands ? "" : request.plugin.descriptor.name))
         _shell = State(initialValue: config.shell)
-        _directory = State(initialValue: config.workingDirectory)
+        _directory = State(initialValue: (request.instance == nil ? defaultFolder : nil) ?? config.workingDirectory)
         _commands = State(initialValue: config.startupCommands.joined(separator: "\n"))
     }
 

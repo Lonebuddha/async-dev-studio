@@ -8,7 +8,7 @@ final class ProjectArchiveTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = JSONProjectStore(fileURL: root.appendingPathComponent("projects.json"))
         let instance = AppInstance(appTypeID: "terminal", name: "Shell", configuration: Data([1, 2]))
-        let project = Project(name: "Project", instances: [instance])
+        let project = Project(name: "Project", instances: [instance], defaultFolder: root.path)
         try store.save([project])
         let kernel = try ProjectKernel(store: store)
         try kernel.setProjectArchived(id: project.id, archived: true)
@@ -17,13 +17,16 @@ final class ProjectArchiveTests {
         try expectTrue(reloaded.projects[0].isArchived)
         try expectEqual(reloaded.projects[0].instances, [instance])
         try expectEqual(reloaded.projects[0].id, project.id)
+        try expectEqual(reloaded.projects[0].defaultFolder, root.path)
         try reloaded.setProjectArchived(id: project.id, archived: false)
         try expectFalse(try ProjectKernel(store: store).projects[0].isArchived)
     }
 
     func testLegacyProjectDefaultsToUnarchived() throws {
         let data = Data("{\"id\":\"\(UUID())\",\"name\":\"Old project\"}".utf8)
-        try expectFalse(try JSONDecoder().decode(Project.self, from: data).isArchived)
+        let project = try JSONDecoder().decode(Project.self, from: data)
+        try expectFalse(project.isArchived)
+        try expectNil(project.defaultFolder)
     }
 
     @MainActor func testArchiveFailureKeepsSelectionAndTabs() throws {

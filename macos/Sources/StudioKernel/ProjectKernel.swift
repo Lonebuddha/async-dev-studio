@@ -4,22 +4,25 @@ import Foundation
 public struct Project: Identifiable, Codable, Equatable {
     public let id: UUID
     public let name: String
+    public let defaultFolder: String?
     public var instances: [AppInstance]
     public var isArchived: Bool
 
-    public init(id: UUID = UUID(), name: String, instances: [AppInstance] = [], isArchived: Bool = false) {
+    public init(id: UUID = UUID(), name: String, instances: [AppInstance] = [], isArchived: Bool = false, defaultFolder: String? = nil) {
         self.id = id
         self.name = name
         self.instances = instances
         self.isArchived = isArchived
+        self.defaultFolder = defaultFolder
     }
-    private enum CodingKeys: String, CodingKey { case id, name, instances, isArchived }
+    private enum CodingKeys: String, CodingKey { case id, name, instances, isArchived, defaultFolder }
     public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(UUID.self, forKey: .id)
         name = try fields.decode(String.self, forKey: .name)
         instances = try fields.decodeIfPresent([AppInstance].self, forKey: .instances) ?? []
         isArchived = try fields.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
+        defaultFolder = try fields.decodeIfPresent(String.self, forKey: .defaultFolder)
     }
 }
 
@@ -32,11 +35,13 @@ public protocol ProjectStore {
 public enum ProjectCreationError: Error, Equatable, LocalizedError {
     case emptyName
     case duplicateName
+    case invalidFolder
 
     public var errorDescription: String? {
         switch self {
         case .emptyName: return "Enter a project name."
         case .duplicateName: return "A project with this name already exists. Choose another name."
+        case .invalidFolder: return "Choose an existing, readable default folder, or leave it blank."
         }
     }
 }
@@ -55,10 +60,10 @@ public final class ProjectKernel {
     }
 
     @discardableResult
-    public func createProject(name: String) throws -> Project {
+    public func createProject(name: String, defaultFolder: String? = nil) throws -> Project {
         let name = try validatedProjectName(name)
 
-        let project = Project(name: name)
+        let project = Project(name: name, defaultFolder: try validatedDefaultFolder(defaultFolder))
         let updated = projects + [project]
         // Publish only after durable storage succeeds.
         try store.save(updated)
@@ -70,7 +75,8 @@ public final class ProjectKernel {
     public func renameProject(id: UUID, name: String) throws -> Project {
         guard let index = projects.firstIndex(where: { $0.id == id }) else { throw InstanceError.unknownProject }
         let name = try validatedProjectName(name, excluding: id)
-        let renamed = Project(id: id, name: name, instances: projects[index].instances, isArchived: projects[index].isArchived)
+        let renamed = Project(id: id, name: name, instances: projects[index].instances, isArchived: projects[index].isArchived,
+                              defaultFolder: projects[index].defaultFolder)
         var updated = projects
         updated[index] = renamed
         try store.save(updated)
@@ -92,6 +98,19 @@ public final class ProjectKernel {
         let updated = projects.filter { $0.id != id }
         try store.save(updated)
         projects = updated
+    }
+
+    private func validatedDefaultFolder(_ value: String?) throws -> String? {
+        guard let input = value?.trimmingCharacters(in: .whitespacesAndNewlines), !input.isEmpty else { return nil }
+        let path = (input as NSString).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        let files = FileManager.default
+        guard path.hasPrefix("/"), !path.contains("\0"),
+              files.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue,
+              files.isReadableFile(atPath: path) else {
+            throw ProjectCreationError.invalidFolder
+        }
+        return path
     }
 
     private func validatedProjectName(_ name: String, excluding: UUID? = nil) throws -> String {

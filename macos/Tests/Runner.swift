@@ -110,6 +110,7 @@ struct Runner {
             ("save rollback", { try kernel.testSaveFailurePreservesExistingWorkspace() }),
             ("load failure", { try kernel.testLoadFailureIsReported() }),
             ("missing storage", { try disk.testMissingFileMeansEmptyWorkspace() }),
+            ("project creation validates and saves the default folder", { try ui.testCreateRetriesWithValidDefaultFolder() }),
             ("restart persistence", { try disk.testProjectsSurviveNewKernelAndStore() }),
             ("corrupt storage", { try disk.testCorruptFileIsReportedAndNotOverwritten() }),
             ("unsupported version", { try disk.testUnsupportedStorageVersionIsRejected() }),

@@ -34,6 +34,26 @@ final class WorkspaceModelTests {
         try expectNotNil(model.creationError)
     }
 
+    @MainActor func testCreateRetriesWithValidDefaultFolder() throws {
+        let store = TestStore()
+        let model = WorkspaceModel(kernel: try ProjectKernel(store: store))
+        model.beginCreatingProject()
+        model.draftName = "With folder"
+        model.draftDefaultFolder = "relative/path"
+        model.createProject()
+        try expectTrue(model.isCreatingProject)
+        try expectTrue(store.projects.isEmpty)
+        try expectNotNil(model.creationError)
+
+        model.draftDefaultFolder = "  /tmp  "
+        model.createProject()
+        try expectEqual(store.projects.first?.defaultFolder, "/tmp")
+        try expectEqual(model.selectedProject?.defaultFolder, "/tmp")
+        try expectFalse(model.isCreatingProject)
+        model.beginCreatingProject()
+        try expectEqual(model.draftDefaultFolder, "")
+    }
+
     @MainActor func testFailedSaveKeepsDraftAndAllowsRetry() async throws {
         let store = TestStore()
         let model = WorkspaceModel(kernel: try ProjectKernel(store: store))

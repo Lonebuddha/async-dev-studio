@@ -17,11 +17,11 @@ struct ImageConfigurationView: View {
     @State private var folder: String
     @State private var error: String?
     @FocusState private var focused: Bool
-    init(request: ImageEditRequest, save: @escaping (String, ImageConfiguration) throws -> Void) {
+    init(request: ImageEditRequest, defaultFolder: String? = nil, save: @escaping (String, ImageConfiguration) throws -> Void) {
         self.request = request; self.save = save
         let config = request.instance.flatMap { try? ImageConfiguration.decode($0.configuration) } ?? ImageConfiguration()
         _name = State(initialValue: request.instance?.name ?? "")
-        _folder = State(initialValue: config.folder)
+        _folder = State(initialValue: (request.instance == nil ? defaultFolder : nil) ?? config.folder)
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

@@ -18,11 +18,11 @@ struct EditorConfigurationView: View {
     @State private var folder: String
     @State private var error: String?
     @FocusState private var focused: Bool
-    init(request: EditorEditRequest, save: @escaping (String, EditorConfiguration) throws -> Void) {
+    init(request: EditorEditRequest, defaultFolder: String? = nil, save: @escaping (String, EditorConfiguration) throws -> Void) {
         self.request = request; self.save = save
         let config = request.instance.flatMap { try? EditorConfiguration.decode($0.configuration) } ?? EditorConfiguration()
         _name = State(initialValue: request.instance?.name ?? "")
-        _folder = State(initialValue: config.folder)
+        _folder = State(initialValue: (request.instance == nil ? defaultFolder : nil) ?? config.folder)
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

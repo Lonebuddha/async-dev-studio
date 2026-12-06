@@ -69,7 +69,7 @@ Every instance has a name and initialization parameters defined by its app. The 
 | Database client | Driver, host, port, database name, username, credential reference |
 | Terminal | Shell executable, working directory, environment overrides, ordered startup commands |
 
-Projects provide context such as the default working directory. Apps explicitly declare which defaults they inherit; instance overrides take priority. Parameters remain app-specific rather than being interpreted by the shell.
+A project’s default folder prefills the working directory for new Terminal, Codex, and Claude instances and the folder for new Text Editor and Image Viewer instances. You can change the prefilled path before adding each instance. Projects without a default folder use each app’s usual default.
 
 Configuration is validated before saving. A cancelled form leaves the instance unchanged. Saving configuration does not silently restart a running session: changes apply on its next start unless the app supports a clearly identified live update. The user can explicitly restart an instance to apply changes.
 
