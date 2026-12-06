@@ -50,6 +50,14 @@ def change(path, original, corrected):
 root = path.parents[0]
 mac = root / 'Mac/MacTerminalView.swift'
 apple = root / 'Apple/AppleTerminalView.swift'
+# Private CSI u sequences belong to keyboard negotiation, not cursor restore.
+# A probe after drawing a prompt must leave the cursor on that prompt.
+change(root / 'Terminal.swift',
+       'parser.csiHandlers [UInt8 (ascii: "u")] = { [unowned self] pars, collect in cmdRestoreCursor (pars, collect) }',
+       '''parser.csiHandlers [UInt8 (ascii: "u")] = { [unowned self] pars, collect in
+            guard collect.isEmpty else { return }
+            cmdRestoreCursor (pars, collect)
+        }''')
 # Expose the shared keyboard hook so the app can map Home/End per terminal mode.
 change(mac, '    public override func keyDown(with event: NSEvent) {',
        '    open override func keyDown(with event: NSEvent) {')

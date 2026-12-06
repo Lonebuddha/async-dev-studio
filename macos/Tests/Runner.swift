@@ -66,6 +66,7 @@ struct Runner {
             ("image viewer decoding and thumbnails", { try ImageTests().testDecodingThumbnailsAndCorruptFiles() }),
             ("image viewer fit, anchored zoom and pan", { try ImageTests().testFitZoomAndPan() }),
             ("image viewer persistence and runtime isolation", { try ImageTests().testConfigurationPersistenceAndRuntimeIsolation() }),
+            ("terminal keyboard negotiation keeps the cursor on the prompt", { try TerminalPromptTests().testKeyboardProtocolQueriesKeepCursorOnPrompt() }),
             ("SSH proxy validates configuration and forwarding", { try SSHProxyTests().testValidationAndForwarding() }),
             ("Codex configuration and shared terminal base", { try CodexTests().testConfigurationAndValidation() }),
             ("Codex per-instance resume across process restart", { try await CodexTests().testSessionIsolationAndRestart() }),
