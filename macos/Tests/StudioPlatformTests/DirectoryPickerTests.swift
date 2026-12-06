@@ -15,11 +15,13 @@ final class DirectoryPickerTests {
         let panel = FakeDirectoryPanel()
         let coordinator = DirectoryPickerButton.Coordinator(path: Binding(get: { path }, set: { path = $0 }), onError: { errors.append($0) }, makePanel: { creations += 1; return panel })
         coordinator.button = button
+        coordinator.canCreateDirectories = true
         coordinator.choose(button)
         // Presentation returns before completion; the configuration's actual
         // window is used even if another app window could be the key window.
         try expectTrue(panel.parent === configuration)
         try expectEqual(panel.initialDirectory?.path, "/initial/folder")
+        try expectTrue(panel.canCreateDirectories)
         try expectEqual(path, "/initial/folder")
         try expectFalse(button.isEnabled)
         coordinator.choose(button); try expectEqual(creations, 1)
@@ -39,6 +41,7 @@ final class DirectoryPickerTests {
         let coordinator = DirectoryPickerButton.Coordinator(path: Binding(get: { path }, set: { path = $0 }), onError: { errors.append($0) }, makePanel: { panels.removeFirst() })
         coordinator.button = button
         coordinator.choose(button)
+        try expectFalse(first.canCreateDirectories)
         coordinator.cancel()
         try expectEqual(first.cancellations, 1); try expectTrue(button.isEnabled)
         coordinator.choose(button)
@@ -72,10 +75,14 @@ final class DirectoryPickerTests {
     var url: URL?
     var parent: NSWindow?
     var initialDirectory: URL?
+    var canCreateDirectories = false
     var cancellations = 0
     private var completion: ((Bool) -> Void)?
-    func begin(on window: NSWindow, initialDirectory: URL?, completion: @escaping (Bool) -> Void) {
-        parent = window; self.initialDirectory = initialDirectory; self.completion = completion
+    func begin(on window: NSWindow, initialDirectory: URL?, canCreateDirectories: Bool, completion: @escaping (Bool) -> Void) {
+        parent = window
+        self.initialDirectory = initialDirectory
+        self.canCreateDirectories = canCreateDirectories
+        self.completion = completion
     }
     func cancel() { cancellations += 1 }
     func complete(_ accepted: Bool) { completion?(accepted) }

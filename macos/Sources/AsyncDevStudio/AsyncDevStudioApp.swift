@@ -673,7 +673,7 @@ struct CreateProjectView: View {
                 HStack {
                     TextField("Default folder", text: $model.draftDefaultFolder, prompt: Text("Optional"))
                         .accessibilityIdentifier("projectDefaultFolder")
-                    DirectoryPickerButton(path: $model.draftDefaultFolder) { pickerError = $0 }
+                    DirectoryPickerButton(path: $model.draftDefaultFolder, canCreateDirectories: true) { pickerError = $0 }
                 }
             }
             if let error = model.creationError ?? pickerError {

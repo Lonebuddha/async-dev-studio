@@ -5,9 +5,12 @@ import SwiftUI
 /// Never enter a nested runModal loop or guess the parent via NSApp.keyWindow.
 public struct DirectoryPickerButton: NSViewRepresentable {
     @Binding private var path: String
+    private let canCreateDirectories: Bool
     private let onError: (String) -> Void
-    public init(path: Binding<String>, onError: @escaping (String) -> Void) {
-        _path = path; self.onError = onError
+    public init(path: Binding<String>, canCreateDirectories: Bool = false, onError: @escaping (String) -> Void) {
+        _path = path
+        self.canCreateDirectories = canCreateDirectories
+        self.onError = onError
     }
     public func makeCoordinator() -> Coordinator { Coordinator(path: $path, onError: onError) }
     public func makeNSView(context: Context) -> NSButton {
@@ -19,6 +22,7 @@ public struct DirectoryPickerButton: NSViewRepresentable {
     }
     public func updateNSView(_ button: NSButton, context: Context) {
         context.coordinator.path = $path
+        context.coordinator.canCreateDirectories = canCreateDirectories
         context.coordinator.onError = onError
         context.coordinator.isEnabled = context.environment.isEnabled
         context.coordinator.updateEnabledState()
@@ -28,6 +32,7 @@ public struct DirectoryPickerButton: NSViewRepresentable {
     @MainActor public final class Coordinator: NSObject {
         var path: Binding<String>
         var onError: (String) -> Void
+        var canCreateDirectories = false
         var isEnabled = true
         weak var button: NSButton?
         private var activePanel: DirectoryPanel?
@@ -51,7 +56,7 @@ public struct DirectoryPickerButton: NSViewRepresentable {
             updateEnabledState()
             let expanded = (path.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
             let initial = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded, isDirectory: true) : nil
-            panel.begin(on: window, initialDirectory: initial) { [weak self, weak panel] accepted in
+            panel.begin(on: window, initialDirectory: initial, canCreateDirectories: canCreateDirectories) { [weak self, weak panel] accepted in
                 guard let self, let panel, self.activePanel === panel else { return }
                 self.activePanel = nil
                 self.updateEnabledState()
@@ -75,16 +80,17 @@ public struct DirectoryPickerButton: NSViewRepresentable {
 
 @MainActor protocol DirectoryPanel: AnyObject {
     var url: URL? { get }
-    func begin(on window: NSWindow, initialDirectory: URL?, completion: @escaping (Bool) -> Void)
+    func begin(on window: NSWindow, initialDirectory: URL?, canCreateDirectories: Bool, completion: @escaping (Bool) -> Void)
     func cancel()
 }
 
 @MainActor final class OpenDirectoryPanel: DirectoryPanel {
     let panel = NSOpenPanel()
     var url: URL? { panel.url }
-    func begin(on window: NSWindow, initialDirectory: URL?, completion: @escaping (Bool) -> Void) {
+    func begin(on window: NSWindow, initialDirectory: URL?, canCreateDirectories: Bool, completion: @escaping (Bool) -> Void) {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
+        panel.canCreateDirectories = canCreateDirectories
         panel.allowsMultipleSelection = false
         panel.directoryURL = initialDirectory
         panel.beginSheetModal(for: window) { response in completion(response == .OK) }
