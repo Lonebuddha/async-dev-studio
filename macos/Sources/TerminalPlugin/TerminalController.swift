@@ -17,11 +17,15 @@ public final class TerminalController: NSObject, ObservableObject, TerminalViewD
     public init(configuration: TerminalConfiguration, prepareForStart: (() throws -> TerminalConfiguration)? = nil) {
         self.prepareForStart = prepareForStart
         session = TerminalSession(configuration: configuration)
-        view = StudioTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 480))
+        let terminalView = StudioTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 480))
+        view = terminalView
         super.init()
         view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         view.configureNativeColors()
         view.terminalDelegate = self
+        terminalView.workingDirectory = { [weak session] in
+            session?.configuration.workingDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path
+        }
         session.onOutput = { [weak view] data in view?.feed(byteArray: Array(data)[...]) }
         subscription = session.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
@@ -66,6 +70,43 @@ public final class TerminalController: NSObject, ObservableObject, TerminalViewD
 /// Handle Copy before SwiftTerm's keyDown clears the selected text. SwiftUI's
 /// menu routing does not always consume AppKit terminal keyboard equivalents.
 final class StudioTerminalView: TerminalView {
+    var workingDirectory = { FileManager.default.homeDirectoryForCurrentUser.path }
+    var onOpenLocalFile: ((URL) -> Void)?
+    private var openingFileWithLeftButton = false
+
+    private func openLocalFile(at event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard modifiers == .control, let onOpenLocalFile,
+              let hit = studioLinkHit(at: convert(event.locationInWindow, from: nil)) else { return false }
+        let directory = workingDirectory()
+        let file = if let link = hit.link {
+            TerminalFileLink.explicitTarget(link, workingDirectory: directory)
+        } else {
+            TerminalFileLink.target(in: hit.text, offset: hit.offset, workingDirectory: directory)
+        }
+        guard let file else { return false }
+        onOpenLocalFile(file)
+        return true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        openingFileWithLeftButton = openLocalFile(at: event)
+        if !openingFileWithLeftButton { super.mouseDown(with: event) }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if !openingFileWithLeftButton { super.mouseDragged(with: event) }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if openingFileWithLeftButton { openingFileWithLeftButton = false }
+        else { super.mouseUp(with: event) }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if !openLocalFile(at: event) { super.rightMouseDown(with: event) }
+    }
+
     override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let functionKey = event.charactersIgnoringModifiers?.unicodeScalars.first.map { Int($0.value) }
@@ -134,6 +175,7 @@ final class StudioTerminalView: TerminalView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        if openLocalFile(at: event) { return nil }
         let menu = NSMenu()
         for (title, action) in [("Copy", #selector(copy(_:))), ("Paste", #selector(paste(_:))), ("Select All", #selector(selectAll(_:)))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -187,7 +229,11 @@ public final class TerminalRuntime: ObservableObject {
 
 public struct TerminalPane: View {
     @ObservedObject private var controller: TerminalController
-    public init(controller: TerminalController) { self.controller = controller }
+    private let onOpenLocalFile: ((URL) -> Void)?
+    public init(controller: TerminalController, onOpenLocalFile: ((URL) -> Void)? = nil) {
+        self.controller = controller
+        self.onOpenLocalFile = onOpenLocalFile
+    }
     public var body: some View {
         VStack(spacing: 0) {
             if controller.session.state != .running {
@@ -200,7 +246,7 @@ public struct TerminalPane: View {
                 .padding(10)
                 Divider()
             }
-            TerminalSurface(controller: controller)
+            TerminalSurface(controller: controller, onOpenLocalFile: onOpenLocalFile)
         }
     }
     private var status: String {
@@ -241,12 +287,18 @@ final class TerminalHostView: NSView {
 
 private struct TerminalSurface: NSViewRepresentable {
     let controller: TerminalController
+    let onOpenLocalFile: ((URL) -> Void)?
     func makeNSView(context: Context) -> TerminalHostView { TerminalHostView(terminalView: controller.view) }
     func updateNSView(_ host: TerminalHostView, context: Context) {
         let view = host.terminalView
+        (view as? StudioTerminalView)?.onOpenLocalFile = onOpenLocalFile
         DispatchQueue.main.async { [weak view] in
             guard let view, let window = view.window, window.attachedSheet == nil, window.isKeyWindow else { return }
             if window.firstResponder !== view { window.makeFirstResponder(view) }
         }
+    }
+    static func dismantleNSView(_ host: TerminalHostView, coordinator: ()) {
+        guard host.terminalView.superview === host else { return }
+        (host.terminalView as? StudioTerminalView)?.onOpenLocalFile = nil
     }
 }

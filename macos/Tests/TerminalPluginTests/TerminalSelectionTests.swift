@@ -198,6 +198,52 @@ final class TerminalSelectionTests {
             try expectTrue(window.firstResponder === view)
         }
     }
+
+    func testControlClickOpensWrappedPathAndHyperlinkLabel() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(String(repeating: "a", count: 160) + ".sql")
+        try Data().write(to: file)
+        let image = folder.appendingPathComponent("diagram with spaces.png")
+
+        try fixture { terminal, window in
+            let view = terminal as! StudioTerminalView
+            view.workingDirectory = { folder.path }
+            var opened: [URL] = []
+            view.onOpenLocalFile = { opened.append($0) }
+            let size = view.getOptimalFrameSize()
+            let cellWidth = size.width / CGFloat(view.terminal.cols)
+            let cellHeight = size.height / CGFloat(view.terminal.rows)
+            @MainActor func click(_ type: NSEvent.EventType, row: Int, column: Int,
+                       modifiers: NSEvent.ModifierFlags = .control) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: NSPoint(
+                    x: (CGFloat(column) + 0.5) * cellWidth,
+                    y: view.bounds.height - (CGFloat(row) + 0.5) * cellHeight),
+                    modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+
+            feed("Found: `\(file.path):42`", to: view)
+            view.mouseDown(with: click(.leftMouseDown, row: 1, column: 8, modifiers: []))
+            try expectTrue(opened.isEmpty)
+            view.mouseDown(with: click(.leftMouseDown, row: 1, column: 8))
+            view.mouseUp(with: click(.leftMouseUp, row: 1, column: 8))
+            try expectEqual(opened.map(\.path), [file.path])
+
+            feed("\u{1b}c[Image #1]   \u{1b}]8;;\(image.absoluteString)\u{7}[Image #2]\u{1b}]8;;\u{7}", to: view)
+            view.mouseDown(with: click(.leftMouseDown, row: 0, column: 3))
+            try expectEqual(opened.count, 1)
+            view.rightMouseDown(with: click(.rightMouseDown, row: 0, column: 17))
+            try expectEqual(opened.map(\.path), [file.path, image.path])
+
+            try Data().write(to: image)
+            feed("\u{1b}c[Image #1](<./diagram with spaces.png>)", to: view)
+            view.mouseDown(with: click(.leftMouseDown, row: 0, column: 3))
+            try expectEqual(opened.map(\.path), [file.path, image.path, image.path])
+        }
+    }
+
     private func fixture(_ body: (TerminalView, NSWindow) throws -> Void) throws {
         _ = NSApplication.shared
         let controller = TerminalController(configuration: TerminalConfiguration())

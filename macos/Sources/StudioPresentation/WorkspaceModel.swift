@@ -18,6 +18,7 @@ public final class WorkspaceModel: ObservableObject {
     @Published public private(set) var creationError: String?
     @Published private var tabs: [UUID: [UUID]] = [:]
     @Published private var selections: [UUID: UUID] = [:]
+    @Published private var temporaryInstances: [UUID: [AppInstance]] = [:]
     private let kernel: ProjectKernel
 
     public init(kernel: ProjectKernel) {
@@ -80,6 +81,7 @@ public final class WorkspaceModel: ObservableObject {
         try kernel.deleteProject(id: id)
         tabs.removeValue(forKey: id)
         selections.removeValue(forKey: id)
+        temporaryInstances.removeValue(forKey: id)
         projects = kernel.projects
         if selectedProjectID == id { selectedProjectID = visibleProjects.first?.id }
     }
@@ -94,20 +96,32 @@ public final class WorkspaceModel: ObservableObject {
 
     public var openInstances: [AppInstance] {
         guard let project = selectedProject else { return [] }
-        return (tabs[project.id] ?? []).compactMap { id in project.instances.first { $0.id == id } }
+        let instances = instances(in: project)
+        return (tabs[project.id] ?? []).compactMap { id in instances.first { $0.id == id } }
+    }
+
+    public func instances(in project: Project) -> [AppInstance] {
+        project.instances + (temporaryInstances[project.id] ?? [])
+    }
+
+    public func openTemporaryInstance(_ instance: AppInstance, projectID: UUID) {
+        guard visibleProjects.contains(where: { $0.id == projectID }) else { return }
+        temporaryInstances[projectID, default: []].append(instance)
+        openInstance(instance.id)
     }
 
     public func openInstance(_ id: UUID) {
-        guard let project = visibleProjects.first(where: { $0.instances.contains { $0.id == id } }) else { return }
+        guard let project = visibleProjects.first(where: { instances(in: $0).contains { $0.id == id } }) else { return }
         selectedProjectID = project.id
         if !(tabs[project.id] ?? []).contains(id) { tabs[project.id, default: []].append(id) }
         selections[project.id] = id
     }
 
     public func closeInstance(_ id: UUID) {
-        guard let project = projects.first(where: { $0.instances.contains { $0.id == id } }) else { return }
+        guard let project = projects.first(where: { instances(in: $0).contains { $0.id == id } }) else { return }
         tabs[project.id]?.removeAll { $0 == id }
         if selections[project.id] == id { selections[project.id] = tabs[project.id]?.last }
+        temporaryInstances[project.id]?.removeAll { $0.id == id }
     }
 
     @discardableResult

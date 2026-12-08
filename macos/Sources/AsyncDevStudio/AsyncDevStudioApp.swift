@@ -338,7 +338,9 @@ struct WorkspaceView: View {
                                     .background(model.selectedInstanceID == instance.id ? Color.accentColor.opacity(0.16) : Color.clear)
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .contextMenu {
-                                        Button("Configure…") { configure(instance, projectID: project.id) }
+                                        if project.instances.contains(where: { $0.id == instance.id }) {
+                                            Button("Configure…") { configure(instance, projectID: project.id) }
+                                        }
                                         if terminals.plugin(for: instance.appTypeID) != nil { Button("Stop…") { stop(instance) } }
                                     }
                                 }
@@ -348,7 +350,7 @@ struct WorkspaceView: View {
                         Divider()
                     }
                     if let id = model.selectedInstanceID, let controller = terminals.controllers[id] {
-                        TerminalPane(controller: controller).id(id)
+                        TerminalPane(controller: controller) { openTerminalFile($0, in: project.id) }.id(id)
                     } else if let id = model.selectedInstanceID, let controller = browsers.controllers[id] {
                         BrowserPane(controller: controller).id(id)
                     } else if let id = model.selectedInstanceID, let workspace = images.controllers[id] {
@@ -516,6 +518,7 @@ struct WorkspaceView: View {
 
     private func deleteProject(_ project: Project) {
         guard !model.isDeletingProject, !model.isTerminating else { return }
+        let instances = model.instances(in: project)
         let running = project.instances.filter { terminals.controllers[$0.id]?.session.processID != nil }
         let alert = NSAlert()
         alert.messageText = "Delete \(project.name)?"
@@ -533,7 +536,7 @@ struct WorkspaceView: View {
             defer { model.isDeletingProject = false }
             do {
                 // Approval does not discard buffers or stop resources before storage commits.
-                for instance in project.instances where instance.appTypeID == "editor" {
+                for instance in instances where instance.appTypeID == "editor" {
                     guard try editors.approveClose(instance.id) else { return }
                 }
                 for instance in project.instances where browsers.plugin(for: instance.appTypeID) != nil {
@@ -541,7 +544,7 @@ struct WorkspaceView: View {
                 }
                 let terminalControllers = project.instances.compactMap { terminals.controllers[$0.id] }
                 try model.deleteProject(id: project.id)
-                for instance in project.instances {
+                for instance in instances {
                     if instance.appTypeID == "editor" { editors.closeApproved(instance.id) }
                     if instance.appTypeID == "images" { images.close(instance.id) }
                     if terminals.plugin(for: instance.appTypeID) != nil { terminals.close(instance.id) }
@@ -584,6 +587,65 @@ struct WorkspaceView: View {
             model.openInstance(instance.id)
         } catch { actionError = error.localizedDescription }
     }
+
+    private func openTerminalFile(_ url: URL, in projectID: UUID) {
+        guard !model.isDeletingProject, !model.isTerminating,
+              let project = model.visibleProjects.first(where: { $0.id == projectID }) else { return }
+        do {
+            let file = url.standardizedFileURL.resolvingSymlinksInPath()
+            guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "The link must point to a local file."])
+            }
+            let isImage = file.pathExtension.lowercased() != "pdf" && ImageFileSystem.supportsImage(file)
+            let type = isImage ? ImagePlugin().descriptor : EditorPlugin().descriptor
+            let candidates = model.instances(in: project).filter { $0.appTypeID == type.id }
+            let instance = candidates.first { instance in
+                if isImage {
+                    guard let images = images.controllers[instance.id] else { return false }
+                    return (try? images.files.contained(file)) != nil
+                }
+                return editors.controllers[instance.id]?.documents.contains { $0.url == file } ?? false
+            } ?? candidates.first { instance in
+                let folder = isImage ? (try? ImageConfiguration.decode(instance.configuration).folder)
+                    : (try? EditorConfiguration.decode(instance.configuration).folder)
+                guard let folder else { return false }
+                let root = URL(fileURLWithPath: folder, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path
+                return file.path.hasPrefix(root == "/" ? "/" : root + "/")
+            }
+            let target: AppInstance
+            if let instance {
+                target = instance
+            } else {
+                let folder = file.deletingLastPathComponent().path
+                let configuration = isImage ? try ImageConfiguration(folder: folder).encoded()
+                    : try EditorConfiguration(folder: folder).encoded()
+                target = AppInstance(appTypeID: type.id, name: type.name, configuration: configuration)
+            }
+
+            if isImage {
+                let alreadyOpen = images.controllers[target.id] != nil
+                do {
+                    try images.open(target)
+                    try images.controllers[target.id]?.openImage(file)
+                } catch {
+                    if !alreadyOpen { images.close(target.id) }
+                    throw error
+                }
+            } else {
+                let alreadyOpen = editors.controllers[target.id] != nil
+                do {
+                    try editors.open(target)
+                    try editors.controllers[target.id]?.openFile(file)
+                } catch {
+                    if !alreadyOpen { editors.closeApproved(target.id) }
+                    throw error
+                }
+            }
+            if instance == nil { model.openTemporaryInstance(target, projectID: projectID) }
+            else { model.openInstance(target.id) }
+        } catch { actionError = "Couldn’t open \(url.lastPathComponent). \(error.localizedDescription)" }
+    }
+
     private func configure(_ instance: AppInstance, projectID: UUID) {
         if let plugin = browsers.plugin(for: instance.appTypeID) { editingBrowser = BrowserEditRequest(projectID: projectID, instance: instance, plugin: plugin) }
         else if instance.appTypeID == "editor" { editingEditor = EditorEditRequest(projectID: projectID, instance: instance) }

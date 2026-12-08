@@ -99,13 +99,55 @@ change(mac, '''    public override func scrollWheel(with event: NSEvent) {
             scrollDown(lines: velocity)
         }
     }''')
-change(mac, '    public override func mouseDown(with event: NSEvent) {', '''    public override func mouseDown(with event: NSEvent) {
+if 'Restore the native input responder.' not in mac.read_text():
+    change(mac, '    public override func mouseDown(with event: NSEvent) {', '''    public override func mouseDown(with event: NSEvent) {
         // A SwiftUI tab update is not guaranteed when the user clicks back
         // after focusing another control. Restore the native input responder.
         if window?.attachedSheet == nil { window?.makeFirstResponder(self) }''')
 change(mac,
        'let row = Int ((frame.height-point.y) / cellDimension.height) + terminal.buffer.yDisp',
        'let row = Int ((frame.height-point.y) / cellDimension.height)')
+# Use SwiftTerm's own cell geometry and wrap markers for local file links.
+change(mac, '    public override func mouseUp(with event: NSEvent) {',
+       '    open override func mouseUp(with event: NSEvent) {')
+change(mac, '    public override func mouseDragged(with event: NSEvent) {',
+       '    open override func mouseDragged(with event: NSEvent) {')
+change(mac, '    public override func mouseDown(with event: NSEvent) {',
+       '''    public func studioLinkHit(at point: CGPoint) -> (link: String?, text: String, offset: Int)? {
+        guard bounds.contains(point) else { return nil }
+        let hit = calculateMouseHit(at: point).grid
+        let buffer = terminal.buffer
+        let row = buffer.yDisp + hit.row
+        guard hit.row < terminal.rows, row < buffer.lines.count else { return nil }
+        if let payload = buffer.lines[row][hit.col].getPayload() as? String,
+           let separator = payload.firstIndex(of: ";") {
+            return (String(payload[payload.index(after: separator)...]), "", 0)
+        }
+
+        var first = row
+        while first > 0 && buffer.lines[first].isWrapped { first -= 1 }
+        var last = row
+        while last + 1 < buffer.lines.count && buffer.lines[last + 1].isWrapped { last += 1 }
+        var text = ""
+        var offset: Int?
+        for lineIndex in first...last {
+            let line = buffer.lines[lineIndex]
+            var column = 0
+            while column < terminal.cols {
+                let cell = line[column]
+                let width = max(Int(cell.width), 1)
+                if lineIndex == row && (column..<(column + width)).contains(hit.col) {
+                    offset = text.utf16.count
+                }
+                let character = cell.getCharacter()
+                text.append(character == "\\0" ? " " : character)
+                column += width
+            }
+        }
+        return offset.map { (nil, text, $0) }
+    }
+
+    open override func mouseDown(with event: NSEvent) {''')
 change(mac, '''    open func linefeed(source: Terminal) {
         selection.selectNone()
     }''', '''    open func linefeed(source: Terminal) {

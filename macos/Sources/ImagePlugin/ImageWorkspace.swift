@@ -32,21 +32,27 @@ public struct ImageFileSystem {
             guard values.isSymbolicLink != true else { return nil }
             let canonical = try contained(url)
             if values.isDirectory == true { return ImageEntry(url: canonical, isDirectory: true) }
-            // LaunchServices may be unavailable in a command-line test process.
-            // ImageIO identifiers keep common formats independent of that service.
-            let knownTypes = ["png": "public.png", "jpg": "public.jpeg", "jpeg": "public.jpeg", "jpe": "public.jpeg",
-                "gif": "com.compuserve.gif", "tif": "public.tiff", "tiff": "public.tiff", "bmp": "com.microsoft.bmp",
-                "heic": "public.heic", "heif": "public.heif", "webp": "org.webmproject.webp", "avif": "public.avif",
-                "ico": "com.microsoft.ico", "icns": "com.apple.icns", "jp2": "public.jpeg-2000",
-                "psd": "com.adobe.photoshop-image", "exr": "com.ilm.openexr-image"]
-            let identifier = knownTypes[url.pathExtension.lowercased()] ?? UTType(filenameExtension: url.pathExtension)?.identifier
-            guard values.isRegularFile == true, let identifier, supported.contains(identifier) else { return nil }
+            guard values.isRegularFile == true, Self.supportsImage(url, identifiers: supported) else { return nil }
             return ImageEntry(url: canonical, isDirectory: false)
         }.sorted {
             if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.name < $1.name : order == .orderedAscending
         }
+    }
+    public static func supportsImage(_ url: URL) -> Bool {
+        supportsImage(url, identifiers: Set((CGImageSourceCopyTypeIdentifiers() as? [String]) ?? []))
+    }
+    private static func supportsImage(_ url: URL, identifiers: Set<String>) -> Bool {
+        // LaunchServices may be unavailable in a command-line test process.
+        // ImageIO identifiers keep common formats independent of that service.
+        let knownTypes = ["png": "public.png", "jpg": "public.jpeg", "jpeg": "public.jpeg", "jpe": "public.jpeg",
+            "gif": "com.compuserve.gif", "tif": "public.tiff", "tiff": "public.tiff", "bmp": "com.microsoft.bmp",
+            "heic": "public.heic", "heif": "public.heif", "webp": "org.webmproject.webp", "avif": "public.avif",
+            "ico": "com.microsoft.ico", "icns": "com.apple.icns", "jp2": "public.jpeg-2000",
+            "psd": "com.adobe.photoshop-image", "exr": "com.ilm.openexr-image"]
+        let identifier = knownTypes[url.pathExtension.lowercased()] ?? UTType(filenameExtension: url.pathExtension)?.identifier
+        return identifier.map(identifiers.contains) ?? false
     }
     public static func decode(_ url: URL, maximumPixels: Int? = nil) throws -> CGImage {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
@@ -87,13 +93,15 @@ public final class ImageWorkspace: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
     public func select(_ url: URL) {
-        do {
-            let file = try files.contained(url)
-            let parent = file.deletingLastPathComponent()
-            let entries = try files.entries(in: parent)
-            guard entries.contains(where: { $0.url == file && !$0.isDirectory }) else { throw ImageError.unsupportedImage }
-            listing[parent] = entries; directory = parent; selectedImage = file
-        } catch { self.error = error.localizedDescription }
+        do { try openImage(url) }
+        catch { self.error = error.localizedDescription }
+    }
+    public func openImage(_ url: URL) throws {
+        let file = try files.contained(url)
+        let parent = file.deletingLastPathComponent()
+        let entries = try files.entries(in: parent)
+        guard entries.contains(where: { $0.url == file && !$0.isDirectory }) else { throw ImageError.unsupportedImage }
+        listing[parent] = entries; directory = parent; selectedImage = file
     }
     public func move(_ offset: Int) {
         guard let selectedImage, let index = images.firstIndex(where: { $0.url == selectedImage }) else { return }

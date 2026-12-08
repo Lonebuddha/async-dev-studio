@@ -71,6 +71,8 @@ Every instance has a name and initialization parameters defined by its app. The 
 
 When creating a project, you can select an existing default folder or use **New Folder** in the folder picker. The project’s default folder prefills the working directory for new Terminal, Codex, and Claude instances and the folder for new Text Editor and Image Viewer instances. You can change the prefilled path before adding each instance. Projects without a default folder use each app’s usual default.
 
+Ctrl-click a local file path or a hyperlink to a local file in Terminal, Codex, or Claude. Images open in Image Viewer. Text and PDFs open in Text Editor. The project reuses a plugin whose folder contains the file or opens a temporary tab rooted in the file’s folder.
+
 Configuration is validated before saving. A cancelled form leaves the instance unchanged. Saving configuration does not silently restart a running session: changes apply on its next start unless the app supports a clearly identified live update. The user can explicitly restart an instance to apply changes.
 
 Passwords and tokens are stored through the operating system's credential storage. Project metadata stores references to those credentials. Configuration forms distinguish secret fields from ordinary values.

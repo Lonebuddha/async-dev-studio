@@ -71,6 +71,27 @@ final class WorkspaceModelTests {
         try expectNil(model.creationError)
         try expectEqual(model.projects.count, 1)
     }
+
+    @MainActor func testTemporaryTabsAreScopedToTheirProjectAndNeverSaved() throws {
+        let store = TestStore()
+        let first = Project(name: "First")
+        let second = Project(name: "Second")
+        store.projects = [first, second]
+        let model = WorkspaceModel(kernel: try ProjectKernel(store: store))
+        let editor = AppInstance(appTypeID: "editor", name: "Text Editor", configuration: .init())
+
+        model.openTemporaryInstance(editor, projectID: first.id)
+        try expectEqual(model.openInstances, [editor])
+        try expectEqual(model.selectedInstanceID, editor.id)
+        try expectEqual(store.projects, [first, second])
+        model.selectedProjectID = second.id
+        try expectTrue(model.openInstances.isEmpty)
+        model.openInstance(editor.id)
+        try expectEqual(model.selectedProjectID, first.id)
+        model.closeInstance(editor.id)
+        try expectTrue(model.instances(in: first).isEmpty)
+        try expectNil(model.selectedInstanceID)
+    }
 }
 
 private final class TestStore: ProjectStore {

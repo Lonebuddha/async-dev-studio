@@ -111,6 +111,7 @@ struct Runner {
             ("load failure", { try kernel.testLoadFailureIsReported() }),
             ("missing storage", { try disk.testMissingFileMeansEmptyWorkspace() }),
             ("project creation validates and saves the default folder", { try ui.testCreateRetriesWithValidDefaultFolder() }),
+            ("temporary plugin tabs stay in their project and out of storage", { try ui.testTemporaryTabsAreScopedToTheirProjectAndNeverSaved() }),
             ("restart persistence", { try disk.testProjectsSurviveNewKernelAndStore() }),
             ("corrupt storage", { try disk.testCorruptFileIsReportedAndNotOverwritten() }),
             ("unsupported version", { try disk.testUnsupportedStorageVersionIsRejected() }),
@@ -214,6 +215,7 @@ struct Runner {
             tests.append(("terminal Cyrillic text and composed input inheritance", { try selection.testCyrillicTextInputAcrossTerminalPlugins() }))
             tests.append(("terminal inherited scrollback and application wheel events", { try selection.testWheelScrollingIsInheritedByAllTerminalPlugins() }))
             tests.append(("terminal click restores keyboard focus", { try selection.testClickRestoresKeyboardFocus() }))
+            tests.append(("terminal Ctrl-click opens wrapped paths and linked labels", { try selection.testControlClickOpensWrappedPathAndHyperlinkLabel() }))
             tests.append(("terminal selection scrollback and rollover", { try selection.testSelectionAfterScrollbackAndRollover() }))
             tests.append(("terminal selection during output and eviction", { try selection.testOutputPreservesSelectionUntilOverwrittenOrEvicted() }))
             tests.append(("terminal Shift selection in mouse reporting modes", { try selection.testShiftSelectionOverridesMouseReporting() }))
