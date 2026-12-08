@@ -99,6 +99,8 @@ Selecting a PDF or an image such as PNG, JPEG, or GIF in the file tree opens it 
 
 Markdown tabs offer **Source**, **Preview**, and **Side by Side**. The read-only preview renders the current editor text, including unsaved edits. Each open tab remembers its view mode. Images appear as alt text.
 
+HTML tabs (`.html`, `.htm`, or `.hml`) offer the same three modes. The WebKit preview updates as you edit and loads relative assets from the document’s folder. Drag the divider to resize both panes or choose **Source** or **Preview** to give one pane the full editor area.
+
 Markdown files (`.md` or `.markdown`, case insensitive) have a **Convert to PDF** toolbar button. It exports the current buffer, including unsaved edits, to a paginated A4 PDF in the same folder: `notes.md` becomes `notes.pdf`. An existing PDF is replaced atomically without confirmation. The Markdown file, dirty state, and selection remain unchanged; the tree refreshes and the footer confirms **PDF saved**. Headings, emphasis, lists, code, quotes, and tables are formatted using native frameworks. Images use their alt text; remote resources are not fetched. Export failures preserve the previous PDF and report an editor error.
 
 ## Instance and tab lifecycle

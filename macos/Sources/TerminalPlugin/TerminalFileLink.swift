@@ -7,6 +7,9 @@ enum TerminalFileLink {
     private static let tokens = try! NSRegularExpression(
         pattern: #"`([^`]+)`|"([^"]+)"|'([^']+)'|(?:\\ |[^\s`"'<>\[\](){}|])+"#
     )
+    private static let imagePaths = try! NSRegularExpression(
+        pattern: #"(?i)(?<![\w:/])(?:file:///|(?:~|\.{1,2})?/)[^\r\n`"'<>|]*?\.(?:png|jpe?g|gif|webp|heic|heif|avif|bmp|tiff?|ico)(?![\w/])"#
+    )
     private static let locationSuffix = try! NSRegularExpression(pattern: #":\d+(?::\d+)?$"#)
 
     static func target(in text: String, offset: Int, workingDirectory: String) -> URL? {
@@ -20,7 +23,9 @@ enum TerminalFileLink {
         }
         guard let match = tokens.matches(in: text, range: range).first(where: {
             NSLocationInRange(offset, $0.range)
-        }) else { return nil }
+        }) else {
+            return imagePath(in: text, range: range, offset: offset, workingDirectory: workingDirectory)
+        }
 
         for index in 1...3 where match.range(at: index).location != NSNotFound {
             return existingFile(line.substring(with: match.range(at: index)), workingDirectory: workingDirectory)
@@ -29,6 +34,14 @@ enum TerminalFileLink {
         let trimmed = String(token.reversed().drop(while: { ",;.".contains($0) }).reversed())
         return existingFile(token, workingDirectory: workingDirectory)
             ?? (trimmed == token ? nil : existingFile(trimmed, workingDirectory: workingDirectory))
+            ?? imagePath(in: text, range: range, offset: offset, workingDirectory: workingDirectory)
+    }
+
+    private static func imagePath(in text: String, range: NSRange, offset: Int, workingDirectory: String) -> URL? {
+        guard let match = imagePaths.matches(in: text, range: range).first(where: {
+            NSLocationInRange(offset, $0.range)
+        }) else { return nil }
+        return existingFile((text as NSString).substring(with: match.range), workingDirectory: workingDirectory)
     }
 
     static func explicitTarget(_ link: String, workingDirectory: String) -> URL? {
@@ -38,7 +51,7 @@ enum TerminalFileLink {
     static func fileURL(_ value: String) -> URL? {
         guard let components = URLComponents(string: value),
               components.scheme?.lowercased() == "file",
-              components.host.map({ $0.isEmpty || $0.lowercased() == "localhost" }) ?? true,
+              components.host.map({ $0.isEmpty || ["localhost", ProcessInfo.processInfo.hostName.lowercased()].contains($0.lowercased()) }) ?? true,
               components.user == nil, components.password == nil, components.port == nil,
               components.path.hasPrefix("/"), !components.path.contains("\0") else { return nil }
         return URL(fileURLWithPath: components.path)
@@ -48,7 +61,12 @@ enum TerminalFileLink {
         guard !value.isEmpty, !value.contains("\0") else { return nil }
         let suffix = locationSuffix.firstMatch(in: value, range: NSRange(value.startIndex..., in: value))
         let pathWithoutLocation = suffix.map { (value as NSString).substring(to: $0.range.location) }
-        for candidate in [value, pathWithoutLocation].compactMap({ $0 }) {
+        let paths = [value, pathWithoutLocation].compactMap { $0 }
+        for candidate in paths + paths.compactMap({ path in
+            guard !path.contains("://"), let decoded = path.removingPercentEncoding, decoded != path else { return nil }
+            return decoded
+        }) {
+            guard !candidate.contains("\0") else { continue }
             let url: URL
             if let file = fileURL(candidate) {
                 url = file

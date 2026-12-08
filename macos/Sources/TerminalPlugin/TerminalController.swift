@@ -24,7 +24,7 @@ public final class TerminalController: NSObject, ObservableObject, TerminalViewD
         view.configureNativeColors()
         view.terminalDelegate = self
         terminalView.workingDirectory = { [weak session] in
-            session?.configuration.workingDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path
+            session?.fileLinkWorkingDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path
         }
         session.onOutput = { [weak view] data in view?.feed(byteArray: Array(data)[...]) }
         subscription = session.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -62,8 +62,13 @@ public final class TerminalController: NSObject, ObservableObject, TerminalViewD
         // User-initiated copy/paste remains provided by TerminalView.
     }
     nonisolated public func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
-        guard let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-        MainActor.assumeIsolated { _ = NSWorkspace.shared.open(url) }
+        MainActor.assumeIsolated {
+            if let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                _ = NSWorkspace.shared.open(url)
+            } else if let file = TerminalFileLink.explicitTarget(link, workingDirectory: session.fileLinkWorkingDirectory) {
+                (source as? StudioTerminalView)?.onOpenLocalFile?(file)
+            }
+        }
     }
 }
 

@@ -88,6 +88,18 @@ public final class TerminalSession: ObservableObject {
         nextConfiguration = configuration
     }
 
+    var fileLinkWorkingDirectory: String {
+        guard let processID, master >= 0 else { return configuration.workingDirectory }
+        var path = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let capacity = path.count
+        let foreground = tcgetpgrp(master)
+        if studio_process_working_directory(foreground, &path, capacity) != 0 ||
+            studio_process_working_directory(processID, &path, capacity) != 0 {
+            return String(cString: path)
+        }
+        return configuration.workingDirectory
+    }
+
     public func send(_ data: Data) {
         guard master >= 0, processID != nil, !stopping else { return }
         pendingInput.append(data)

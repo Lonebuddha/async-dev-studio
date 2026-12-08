@@ -291,7 +291,7 @@ private struct EditorDocumentPane: View {
     @ObservedObject var workspace: EditorWorkspace
     @ObservedObject var document: EditorDocument
     @State private var exportedPDF: URL?
-    private var mode: MarkdownDisplayMode { document.isMarkdown ? document.markdownDisplayMode : .source }
+    private var mode: EditorDisplayMode { document.hasSourcePreview ? document.displayMode : .source }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -314,12 +314,12 @@ private struct EditorDocumentPane: View {
                 }
                 Spacer()
             }.padding(6)
-            if document.isMarkdown {
+            if document.hasSourcePreview {
                 HStack {
-                    Picker("Markdown view", selection: $document.markdownDisplayMode) {
-                        Text("Source").tag(MarkdownDisplayMode.source)
-                        Text("Preview").tag(MarkdownDisplayMode.preview)
-                        Text("Side by Side").tag(MarkdownDisplayMode.sideBySide)
+                    Picker("Document view", selection: $document.displayMode) {
+                        Text("Source").tag(EditorDisplayMode.source)
+                        Text("Preview").tag(EditorDisplayMode.preview)
+                        Text("Side by Side").tag(EditorDisplayMode.sideBySide)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -327,15 +327,15 @@ private struct EditorDocumentPane: View {
                     Spacer()
                 }.padding([.horizontal, .bottom], 6)
                 Divider()
-                HStack(spacing: 0) {
-                    if mode != .preview {
-                        EditorTextView(workspace: workspace, document: document)
-                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    if mode == .sideBySide { Divider() }
-                    if mode != .source {
-                        MarkdownPreview(text: document.text)
-                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                switch mode {
+                case .source:
+                    sourcePane
+                case .preview:
+                    previewPane
+                case .sideBySide:
+                    HSplitView {
+                        sourcePane.frame(minWidth: 120, maxWidth: .infinity, maxHeight: .infinity)
+                        previewPane.frame(minWidth: 120, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             } else {
@@ -355,6 +355,18 @@ private struct EditorDocumentPane: View {
         .onChange(of: document.text) { exportedPDF = nil }
         .onChange(of: document.url) { exportedPDF = nil }
     }
+    private var sourcePane: some View {
+        EditorTextView(workspace: workspace, document: document)
+    }
+
+    @ViewBuilder private var previewPane: some View {
+        if document.isHTML {
+            HTMLPreview(text: document.text, file: document.url)
+        } else {
+            MarkdownPreview(text: document.text)
+        }
+    }
+
     private var position: String {
         let text = document.text as NSString
         let location = min(document.selection.location, text.length)

@@ -241,7 +241,19 @@ final class TerminalSelectionTests {
             feed("\u{1b}c[Image #1](<./diagram with spaces.png>)", to: view)
             view.mouseDown(with: click(.leftMouseDown, row: 0, column: 3))
             try expectEqual(opened.map(\.path), [file.path, image.path, image.path])
+
+            feed("\u{1b}cImage: \(image.path)", to: view)
+            view.mouseDown(with: click(.leftMouseDown, row: 1, column: 1))
+            try expectEqual(opened.map(\.path), [file.path, image.path, image.path, image.path])
         }
+    }
+
+    func testFileLinkFollowsShellDirectoryChanges() async throws {
+        let session = TerminalSession(configuration: TerminalConfiguration(shell: "/bin/sh", workingDirectory: "/tmp"))
+        try session.start()
+        defer { session.stop() }
+        session.send(Data("cd /private/var\n".utf8))
+        try await waitForShell { session.fileLinkWorkingDirectory == "/private/var" }
     }
 
     private func fixture(_ body: (TerminalView, NSWindow) throws -> Void) throws {

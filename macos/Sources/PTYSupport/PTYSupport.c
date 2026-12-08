@@ -3,6 +3,8 @@
 #include <unistd.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <libproc.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 
@@ -50,4 +52,11 @@ int studio_process_exit_code(int status) {
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
     return -1;
+}
+int studio_process_working_directory(pid_t pid, char *path, size_t capacity) {
+    struct proc_vnodepathinfo info;
+    if (pid <= 0 || proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, sizeof(info)) != sizeof(info)) return 0;
+    const char *directory = info.pvi_cdir.vip_path;
+    if (directory[0] != '/' || strlcpy(path, directory, capacity) >= capacity) return 0;
+    return 1;
 }

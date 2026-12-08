@@ -2,9 +2,39 @@ import Foundation
 import StudioKernel
 import AppKit
 import PDFKit
+import WebKit
 @testable import EditorPlugin
 
 final class EditorTests {
+    @MainActor func testHTMLPreviewRendersUnsavedTextAndRelativeStyles() async throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("page example.hml")
+        try "<p>Saved</p>".write(to: file, atomically: true, encoding: .utf8)
+        try "body {color: rgb(21, 43, 65)}".write(to: folder.appendingPathComponent("style.css"), atomically: true, encoding: .utf8)
+        let editor = try EditorWorkspace(folder: folder)
+        let document = try editor.openFile(file)
+        try expectTrue(document.hasSourcePreview)
+        try expectTrue(document.isHTML)
+        try expectFalse(document.isMarkdown)
+        document.updateText("<link rel='stylesheet' href='style.css'><body>Unsaved</body>")
+        let preview = HTMLPreviewPage()
+        let web = preview.makeWebView()
+        preview.load(document.text, file: document.url, in: web)
+        let deadline = Date().addingTimeInterval(10)
+        var result: String?
+        repeat {
+            try await Task.sleep(for: .milliseconds(50))
+            if !web.isLoading {
+                result = try? await web.evaluateJavaScript("document.body.innerText + '|' + getComputedStyle(document.body).color") as? String
+            }
+        } while result == nil && Date() < deadline
+        try expectEqual(result, "Unsaved|rgb(21, 43, 65)")
+        try expectEqual(try String(contentsOf: file, encoding: .utf8), "<p>Saved</p>")
+    }
+
     @MainActor func testMarkdownPreviewRendersFormattedText() throws {
         let markdown = "# Heading\n\n**Important** and `code`\n\n[Web](https://example.com) [Local](file:///tmp/example)"
         let rendered = try MarkdownRenderer.render(markdown, style: .preview)
