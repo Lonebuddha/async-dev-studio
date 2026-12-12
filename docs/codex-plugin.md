@@ -4,6 +4,8 @@ The compiled-in macOS Codex plugin inherits `TerminalAppPlugin`, alongside Termi
 
 A new instance starts `codex --no-alt-screen --dangerously-bypass-approvals-and-sandbox`. A saved instance starts `codex resume <session UUID> --no-alt-screen --dangerously-bypass-approvals-and-sandbox`. Inline mode retains terminal scrollback. Wheel handling is shared by all terminal subclasses, including forwarding wheel events to mouse-aware programs and Shift-wheel access to native history. This matches Claude's unrestricted startup policy. The login shell supplies the executable PATH, environment, and authentication normally used by Codex CLI. The plugin does not select a model, provision credentials, or make API requests itself.
 
+On every start, the plugin uses the first Codex executable on the configured login shell’s PATH. It falls back to the CLI bundled with ChatGPT when the shell has no Codex executable. Restart the Codex session after upgrading your CLI.
+
 ## Session persistence
 
 The CLI receives a process-local `-c notify=[...]` override. Its documented `agent-turn-complete` notification includes a thread ID and working directory. A generated private callback script, interpreted by macOS `/bin/sh`, uses the built-in `plutil` to extract those fields and atomically replace the instance's record. Prompts and assistant text are discarded. The callback uses only macOS system tools.

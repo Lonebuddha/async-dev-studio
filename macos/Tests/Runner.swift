@@ -69,6 +69,7 @@ struct Runner {
             ("terminal keyboard negotiation keeps the cursor on the prompt", { try TerminalPromptTests().testKeyboardProtocolQueriesKeepCursorOnPrompt() }),
             ("SSH proxy validates configuration and forwarding", { try SSHProxyTests().testValidationAndForwarding() }),
             ("Codex configuration and shared terminal base", { try CodexTests().testConfigurationAndValidation() }),
+            ("Codex prefers the login shell executable and follows upgrades", { try CodexTests().testExecutableFollowsLoginShellPATH() }),
             ("Codex per-instance resume across process restart", { try await CodexTests().testSessionIsolationAndRestart() }),
             ("Codex recovers the main thread from a background agent", { try CodexTests().testRecoversMainThreadFromBackgroundAgent() }),
             ("Codex notification validation", { try CodexTests().testNotificationRejectsOtherEventsAndMalformedInput() }),

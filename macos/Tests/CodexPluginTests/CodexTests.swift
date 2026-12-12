@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import StudioKernel
 import TerminalPlugin
-import CodexPlugin
+@testable import CodexPlugin
 
 final class CodexTests {
     func testConfigurationAndValidation() throws {
@@ -16,17 +16,52 @@ final class CodexTests {
         try expectThrows(try plugin.validate(configuration: CodexConfiguration(shell: "/missing").encoded()))
         var future = CodexConfiguration(); future.version = 99
         try expectThrows(try plugin.validate(configuration: future.encoded()))
-        let records = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: records) }
-        let defaultPlugin = CodexPlugin(sessions: CodexSessionStore(directory: records))
-        let instance = AppInstance(appTypeID: "codex", name: "Default launcher", configuration: data)
-        let bundledCLI = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
-        let expected = FileManager.default.isExecutableFile(atPath: bundledCLI) ? bundledCLI : "codex"
-        let launch = try defaultPlugin.launchConfiguration(for: instance)
-        try expectTrue(launch.startupCommands[0].hasPrefix("exec " + CodexSessionStore.quote(expected) + " "))
         let registry = PluginRegistry()
         try registry.register(TerminalPlugin()); try registry.register(plugin)
         try expectEqual(registry.descriptors.map(\.id), ["codex", "terminal"])
+    }
+
+    func testExecutableFollowsLoginShellPATH() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Codex launch \(UUID())")
+        let bin = root.appendingPathComponent("shell bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let installed = bin.appendingPathComponent("codex")
+        let bundled = root.appendingPathComponent("bundled codex")
+        let profile = root.appendingPathComponent(".zshrc")
+        try "export PATH=\(CodexSessionStore.quote(bin.path))\n".write(to: profile, atomically: true, encoding: .utf8)
+
+        func writeCLI(_ path: URL, version: String) throws {
+            try "#!/bin/sh\nprintf '%s\\n' '\(version)'\n".write(to: path, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path.path)
+        }
+        try writeCLI(installed, version: "installed")
+        try writeCLI(bundled, version: "bundled")
+        let plugin = CodexPlugin(sessions: CodexSessionStore(directory: root.appendingPathComponent("records")),
+                                 executable: nil, bundledExecutable: bundled.path)
+        let instance = AppInstance(appTypeID: "codex", name: "Default launcher",
+            configuration: try CodexConfiguration(workingDirectory: root.path).encoded())
+        let launch = try plugin.launchConfiguration(for: instance)
+        func run() throws -> String {
+            let process = Process()
+            let output = Pipe()
+            process.executableURL = URL(fileURLWithPath: launch.shell)
+            process.arguments = launch.arguments + ["-c", launch.startupCommands[0]]
+            process.currentDirectoryURL = root
+            process.environment = ["ZDOTDIR": root.path, "PATH": "/usr/bin:/bin"]
+            process.standardOutput = output
+            process.standardInput = FileHandle.nullDevice
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            try expectEqual(process.terminationStatus, 0)
+            return String(decoding: data, as: UTF8.self)
+        }
+        try expectEqual(try run(), "installed\n")
+        try writeCLI(installed, version: "updated")
+        try expectEqual(try run(), "updated\n")
+        try FileManager.default.removeItem(at: installed)
+        try expectEqual(try run(), "bundled\n")
     }
 
     @MainActor func testSessionIsolationAndRestart(nativeRuntime: Bool = false) async throws {
