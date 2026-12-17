@@ -58,6 +58,25 @@ change(root / 'Terminal.swift',
             guard collect.isEmpty else { return }
             cmdRestoreCursor (pars, collect)
         }''')
+# Inline programs scroll the region above their composer with CSI S. Preserve
+# those rows in the primary buffer, just as a line feed at the margin does.
+terminal = root / 'Terminal.swift'
+change(terminal, '''    func cmdScrollUp (_ pars: [Int], _ collect: cstring)
+    {''', '''    func cmdScrollUp (_ pars: [Int], _ collect: cstring)
+    {
+        if collect.isEmpty && buffer.hasScrollback && buffer.scrollTop == 0 && !marginMode {
+            let count = min(buffer.scrollBottom + 1, max(pars.first ?? 1, 1))
+            for _ in 0..<count { scroll() }
+            return
+        }''')
+change(terminal, '''    var userScrolling = false
+    var lineFeedMode = false''', '    var lineFeedMode = false')
+change(terminal, '''    public func scroll (isWrapped: Bool = false)
+    {
+        let buffer = self.buffer''', '''    public func scroll (isWrapped: Bool = false)
+    {
+        let buffer = self.buffer
+        let userScrolling = buffer.yDisp < buffer.yBase''')
 # Expose the shared keyboard hook so the app can map Home/End per terminal mode.
 change(mac, '    public override func keyDown(with event: NSEvent) {',
        '    open override func keyDown(with event: NSEvent) {')

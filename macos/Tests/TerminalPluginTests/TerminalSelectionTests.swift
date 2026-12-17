@@ -7,6 +7,35 @@ import CodexPlugin
 
 @MainActor
 final class TerminalSelectionTests {
+    func testInlineScrollRegionRetainsHistoryAtTerminalDepth() throws {
+        try fixture { view, _ in
+            let terminal: Terminal = view.terminal
+            let historyBottom = terminal.rows - 2
+            // A top-anchored scroll region leaves two rows for the composer.
+            feed("\u{1b}[\(terminal.rows);1HCOMPOSER\u{1b}[1;\(historyBottom)r", to: view)
+            for index in 1...600 {
+                feed("\u{1b}[1;1H\u{1b}[2KHISTORY_\(index)\u{1b}[1S", to: view)
+            }
+            let depth = terminal.options.scrollback
+            try expectEqual(terminal.buffer.yDisp, depth)
+            try expectEqual(terminal.getLine(row: terminal.rows - 1)?.translateToString(trimRight: true), "COMPOSER")
+
+            view.scrollUp(lines: depth)
+            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_\(601 - depth)")
+            view.scrollDown(lines: 10)
+            feed("\u{1b}[1;1H\u{1b}[2KHISTORY_601\u{1b}[1S", to: view)
+            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_\(611 - depth)")
+
+            view.scrollDown(lines: depth)
+            feed("\u{1b}[2;\(historyBottom)r\u{1b}[2S", to: view)
+            view.scrollUp(lines: depth)
+            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_\(602 - depth)")
+
+            feed("\u{1b}[?1049h\u{1b}[1;\(historyBottom)r\u{1b}[2S", to: view)
+            try expectEqual(terminal.buffer.yDisp, 0)
+        }
+    }
+
     func testWheelScrollingIsInheritedByAllTerminalPlugins() throws {
         _ = NSApplication.shared
         for plugin: TerminalAppPlugin in [TerminalPlugin(), ClaudePlugin(), CodexPlugin()] {

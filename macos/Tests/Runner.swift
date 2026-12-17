@@ -216,6 +216,7 @@ struct Runner {
             tests.append(("terminal Home and End edit real shell lines", { try await selection.testHomeAndEndEditRealShellCommandLines() }))
             tests.append(("terminal Cyrillic text and composed input inheritance", { try selection.testCyrillicTextInputAcrossTerminalPlugins() }))
             tests.append(("terminal inherited scrollback and application wheel events", { try selection.testWheelScrollingIsInheritedByAllTerminalPlugins() }))
+            tests.append(("inline terminal output retains full scrollback behind the composer", { try selection.testInlineScrollRegionRetainsHistoryAtTerminalDepth() }))
             tests.append(("terminal click restores keyboard focus", { try selection.testClickRestoresKeyboardFocus() }))
             tests.append(("terminal Ctrl-click opens wrapped paths and linked labels", { try selection.testControlClickOpensWrappedPathAndHyperlinkLabel() }))
             tests.append(("terminal file links follow shell directory changes", { try await selection.testFileLinkFollowsShellDirectoryChanges() }))
