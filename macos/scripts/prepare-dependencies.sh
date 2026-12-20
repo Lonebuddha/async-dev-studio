@@ -50,6 +50,16 @@ def change(path, original, corrected):
 root = path.parents[0]
 mac = root / 'Mac/MacTerminalView.swift'
 apple = root / 'Apple/AppleTerminalView.swift'
+# All Studio terminal panes use the same history capacity on macOS.
+change(apple, '''        let terminalOptions = TerminalOptions(cols: Int(width / cellDimension.width),
+                                              rows: Int(height / cellDimension.height))''', '''        #if os(macOS)
+        let scrollback = 5_000
+        #else
+        let scrollback = TerminalOptions.default.scrollback
+        #endif
+        let terminalOptions = TerminalOptions(cols: Int(width / cellDimension.width),
+                                              rows: Int(height / cellDimension.height),
+                                              scrollback: scrollback)''')
 # Private CSI u sequences belong to keyboard negotiation, not cursor restore.
 # A probe after drawing a prompt must leave the cursor on that prompt.
 change(root / 'Terminal.swift',

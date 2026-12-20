@@ -10,26 +10,28 @@ final class TerminalSelectionTests {
     func testInlineScrollRegionRetainsHistoryAtTerminalDepth() throws {
         try fixture { view, _ in
             let terminal: Terminal = view.terminal
+            let depth = terminal.options.scrollback
+            try expectEqual(depth, 5_000)
+            let total = depth + 100
             let historyBottom = terminal.rows - 2
             // A top-anchored scroll region leaves two rows for the composer.
             feed("\u{1b}[\(terminal.rows);1HCOMPOSER\u{1b}[1;\(historyBottom)r", to: view)
-            for index in 1...600 {
+            for index in 1...total {
                 feed("\u{1b}[1;1H\u{1b}[2KHISTORY_\(index)\u{1b}[1S", to: view)
             }
-            let depth = terminal.options.scrollback
             try expectEqual(terminal.buffer.yDisp, depth)
             try expectEqual(terminal.getLine(row: terminal.rows - 1)?.translateToString(trimRight: true), "COMPOSER")
 
             view.scrollUp(lines: depth)
-            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_\(601 - depth)")
+            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_101")
             view.scrollDown(lines: 10)
-            feed("\u{1b}[1;1H\u{1b}[2KHISTORY_601\u{1b}[1S", to: view)
-            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_\(611 - depth)")
+            feed("\u{1b}[1;1H\u{1b}[2KHISTORY_\(total + 1)\u{1b}[1S", to: view)
+            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_111")
 
             view.scrollDown(lines: depth)
             feed("\u{1b}[2;\(historyBottom)r\u{1b}[2S", to: view)
             view.scrollUp(lines: depth)
-            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_\(602 - depth)")
+            try expectEqual(terminal.getLine(row: 0)?.translateToString(trimRight: true), "HISTORY_102")
 
             feed("\u{1b}[?1049h\u{1b}[1;\(historyBottom)r\u{1b}[2S", to: view)
             try expectEqual(terminal.buffer.yDisp, 0)
@@ -320,7 +322,7 @@ final class TerminalSelectionTests {
     func testSelectionAfterScrollbackAndRollover() throws {
         try fixture { view, window in
             feed("ROW_0000", to: view)
-            for end in [100, 800] {
+            for end in [100, view.terminal.options.scrollback + 300] {
                 lines((end == 100 ? 1 : 101)...end, to: view)
                 for scroll in [0, 20] {
                     if scroll > 0 { view.scrollUp(lines: scroll) }
@@ -349,7 +351,7 @@ final class TerminalSelectionTests {
             let expected = selected(view)
             lines(101...550, to: view)
             try expectEqual(selected(view), expected)
-            lines(551...1200, to: view)
+            lines(551...(view.terminal.options.scrollback + 700), to: view)
             try expectFalse(view.selectionActive)
             select(view, window: window)
             feed("\u{1b}[HCHANGED\u{1b}[K", to: view)
