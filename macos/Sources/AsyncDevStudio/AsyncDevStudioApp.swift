@@ -9,6 +9,7 @@ import BrowserPlugin
 import TeamsPlugin
 import EditorPlugin
 import ImagePlugin
+import PullRequestsPlugin
 import StudioPlatform
 import SSHProxyPlugin
 
@@ -239,6 +240,7 @@ final class ApplicationModel: ObservableObject {
             try plugins.register(TeamsPlugin())
             try plugins.register(EditorPlugin())
             try plugins.register(ImagePlugin())
+            try plugins.register(PullRequestsPlugin())
             let model = WorkspaceModel(kernel: try ProjectKernel(store: JSONProjectStore(fileURL: file), plugins: plugins))
             workspace = model
             startupError = nil
@@ -262,6 +264,7 @@ struct WorkspaceView: View {
     @State private var editingBrowser: BrowserEditRequest?
     @State private var editingEditor: EditorEditRequest?
     @State private var editingImage: ImageEditRequest?
+    @State private var editingPullRequests: PullRequestEditRequest?
     @State private var actionError: String?
     @State private var renamingProject: Project?
 
@@ -309,6 +312,7 @@ struct WorkspaceView: View {
                                 Button("Add Teams…") { editingBrowser = BrowserEditRequest(projectID: project.id, instance: nil, plugin: TeamsPlugin()) }
                                 Button("Add Text Editor…") { editingEditor = EditorEditRequest(projectID: project.id, instance: nil) }
                                 Button("Add Image Viewer…") { editingImage = ImageEditRequest(projectID: project.id, instance: nil) }
+                                Button("Add Pull Requests…") { editingPullRequests = PullRequestEditRequest(projectID: project.id, instance: nil) }
                                 Divider()
                                 Button("Delete…", role: .destructive) { deleteProject(project) }
                             }
@@ -332,7 +336,7 @@ struct WorkspaceView: View {
                                     HStack(spacing: 8) {
                                         Button(instance.name) { model.openInstance(instance.id) }.buttonStyle(.plain)
                                         Button { close(instance) } label: { Image(systemName: "xmark").font(.caption) }
-                                            .buttonStyle(.plain).help(browsers.plugin(for: instance.appTypeID) != nil ? "Close browser and keep login profile" : (instance.appTypeID == "editor" ? "Close editor" : (instance.appTypeID == "images" ? "Close image viewer" : "Close and stop terminal")))
+                                            .buttonStyle(.plain).help(browsers.plugin(for: instance.appTypeID) != nil ? "Close browser and keep login profile" : (instance.appTypeID == "editor" ? "Close editor" : (instance.appTypeID == "images" ? "Close image viewer" : (instance.appTypeID == PullRequestsPlugin.id ? "Close pull requests" : "Close and stop terminal"))))
                                     }
                                     .padding(10)
                                     .background(model.selectedInstanceID == instance.id ? Color.accentColor.opacity(0.16) : Color.clear)
@@ -357,6 +361,9 @@ struct WorkspaceView: View {
                         ImagePane(workspace: workspace).id(id)
                     } else if let id = model.selectedInstanceID, let workspace = editors.controllers[id] {
                         EditorPane(workspace: workspace).id(id)
+                    } else if let id = model.selectedInstanceID,
+                              let instance = model.openInstances.first(where: { $0.id == id && $0.appTypeID == PullRequestsPlugin.id }) {
+                        PullRequestPane(instance: instance).id(instance.id.uuidString + instance.configuration.base64EncodedString())
                     } else {
                         VStack(spacing: 16) {
                             Image(systemName: "folder").font(.system(size: 44)).foregroundStyle(.secondary)
@@ -373,6 +380,7 @@ struct WorkspaceView: View {
                                     Button("Add Teams…") { editingBrowser = BrowserEditRequest(projectID: project.id, instance: nil, plugin: TeamsPlugin()) }
                                     Button("Add Text Editor…") { editingEditor = EditorEditRequest(projectID: project.id, instance: nil) }
                                     Button("Add Image Viewer…") { editingImage = ImageEditRequest(projectID: project.id, instance: nil) }
+                                    Button("Add Pull Requests…") { editingPullRequests = PullRequestEditRequest(projectID: project.id, instance: nil) }
                                 }
                             }
                         }
@@ -436,6 +444,10 @@ struct WorkspaceView: View {
                     if let id = model.selectedProjectID { editingImage = ImageEditRequest(projectID: id, instance: nil) }
                 } label: { Label("Add Image Viewer", systemImage: "photo.on.rectangle") }
                     .disabled(model.selectedProjectID == nil)
+                Button {
+                    if let id = model.selectedProjectID { editingPullRequests = PullRequestEditRequest(projectID: id, instance: nil) }
+                } label: { Label("Add Pull Requests", systemImage: "arrow.triangle.branch") }
+                    .disabled(model.selectedProjectID == nil)
             }
         }
         .disabled(model.isDeletingProject || model.isTerminating)
@@ -480,6 +492,11 @@ struct WorkspaceView: View {
                 } else {
                     _ = try model.createInstance(projectID: request.projectID, appTypeID: request.plugin.descriptor.id, name: name, configuration: configuration.encoded())
                 }
+            }
+        }
+        .sheet(item: $editingPullRequests) { request in
+            PullRequestConfigurationView(instance: request.instance) { name, configuration, token in
+                try savePullRequests(request, name: name, configuration: configuration, token: token)
             }
         }
         .sheet(item: $editingImage) { request in
@@ -550,6 +567,10 @@ struct WorkspaceView: View {
                     if terminals.plugin(for: instance.appTypeID) != nil { terminals.close(instance.id) }
                 }
                 var cleanupErrors: [String] = []
+                for instance in instances where instance.appTypeID == PullRequestsPlugin.id {
+                    do { try removePullRequestCredentials(instance) }
+                    catch { cleanupErrors.append(instance.name + ": " + error.localizedDescription) }
+                }
                 for instance in project.instances where browsers.plugin(for: instance.appTypeID) != nil {
                     do { try await browsers.deleteProfile(instance.id) }
                     catch { cleanupErrors.append(instance.name + ": " + error.localizedDescription) }
@@ -558,7 +579,7 @@ struct WorkspaceView: View {
                     while controller.session.processID != nil { try? await Task.sleep(nanoseconds: 20_000_000) }
                 }
                 if !cleanupErrors.isEmpty {
-                    actionError = "The project was deleted, but these browser profiles could not be fully removed:\n" + cleanupErrors.joined(separator: "\n")
+                    actionError = "The project was deleted, but some saved credentials or browser data could not be removed.\n" + cleanupErrors.joined(separator: "\n")
                 }
             } catch { actionError = error.localizedDescription }
         }
@@ -574,6 +595,7 @@ struct WorkspaceView: View {
         case "teams": TeamsIcon()
         case "editor": Image(systemName: "doc.text")
         case "images": Image(systemName: "photo.on.rectangle")
+        case PullRequestsPlugin.id: Image(systemName: "arrow.triangle.branch")
         default: Image(systemName: "app")
         }
     }
@@ -583,7 +605,7 @@ struct WorkspaceView: View {
             if browsers.plugin(for: instance.appTypeID) != nil { try browsers.open(instance) }
             else if instance.appTypeID == "editor" { try editors.open(instance) }
             else if instance.appTypeID == "images" { try images.open(instance) }
-            else { try terminals.open(instance) }
+            else if instance.appTypeID != PullRequestsPlugin.id { try terminals.open(instance) }
             model.openInstance(instance.id)
         } catch { actionError = error.localizedDescription }
     }
@@ -646,10 +668,39 @@ struct WorkspaceView: View {
         } catch { actionError = "Couldn’t open \(url.lastPathComponent). \(error.localizedDescription)" }
     }
 
+    private func savePullRequests(_ request: PullRequestEditRequest, name: String,
+                                  configuration: PullRequestConfiguration, token: String?) throws {
+        let vault = PullRequestKeychain()
+        if let token { try vault.save(token, for: configuration.credentialID) }
+        do {
+            let data = try JSONEncoder().encode(configuration)
+            if let instance = request.instance {
+                try model.updateInstance(id: instance.id, name: name, configuration: data)
+            } else {
+                let instance = try model.createInstance(projectID: request.projectID, appTypeID: PullRequestsPlugin.id,
+                                                        name: name, configuration: data)
+                open(instance)
+            }
+        } catch {
+            if token != nil { try? vault.delete(configuration.credentialID) }
+            throw error
+        }
+        if token != nil, let instance = request.instance {
+            do { try removePullRequestCredentials(instance) }
+            catch { actionError = error.localizedDescription }
+        }
+    }
+
+    private func removePullRequestCredentials(_ instance: AppInstance) throws {
+        let config = try JSONDecoder().decode(PullRequestConfiguration.self, from: instance.configuration)
+        try PullRequestKeychain().delete(config.credentialID)
+    }
+
     private func configure(_ instance: AppInstance, projectID: UUID) {
         if let plugin = browsers.plugin(for: instance.appTypeID) { editingBrowser = BrowserEditRequest(projectID: projectID, instance: instance, plugin: plugin) }
         else if instance.appTypeID == "editor" { editingEditor = EditorEditRequest(projectID: projectID, instance: instance) }
         else if instance.appTypeID == "images" { editingImage = ImageEditRequest(projectID: projectID, instance: instance) }
+        else if instance.appTypeID == PullRequestsPlugin.id { editingPullRequests = PullRequestEditRequest(projectID: projectID, instance: instance) }
         else if instance.appTypeID == SSHProxyPlugin.id { editingSSHProxy = SSHProxyEditRequest(projectID: projectID, instance: instance) }
         else if let plugin = terminals.plugin(for: instance.appTypeID) { editing = TerminalEditRequest(projectID: projectID, instance: instance, plugin: plugin) }
     }
@@ -692,11 +743,17 @@ struct WorkspaceView: View {
         alert.messageText = "Delete \(instance.name)?"
         alert.informativeText = browsers.plugin(for: instance.appTypeID) != nil
             ? "Its saved configuration, browser profile, and remembered logins will be removed."
-            : (["editor", "images"].contains(instance.appTypeID) ? "Its saved configuration will be deleted. Files in its folder will be kept." : "Its saved configuration will be deleted and any running shell will stop.")
+            : (instance.appTypeID == PullRequestsPlugin.id ? "Its saved configuration and API token will be removed."
+            : (["editor", "images"].contains(instance.appTypeID) ? "Its saved configuration will be deleted. Files in its folder will be kept." : "Its saved configuration will be deleted and any running shell will stop."))
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if instance.appTypeID == "images" {
+        if instance.appTypeID == PullRequestsPlugin.id {
+            do {
+                try model.deleteInstance(id: instance.id)
+                try removePullRequestCredentials(instance)
+            } catch { actionError = error.localizedDescription }
+        } else if instance.appTypeID == "images" {
             do { try model.deleteInstance(id: instance.id); images.close(instance.id) }
             catch { actionError = error.localizedDescription }
         } else if instance.appTypeID == "editor" {

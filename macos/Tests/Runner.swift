@@ -60,6 +60,9 @@ struct Runner {
         let editor = EditorTests()
         let restart = RestartTests()
         var tests: [(String, () async throws -> Void)] = [
+            ("GitHub pull requests paginate, show details, and create", { try await PullRequestTests().testGitHubLoadsAllPagesAndCreatesPR() }),
+            ("Bitbucket pull requests show details and create", { try await PullRequestTests().testBitbucketScopesRequestsToTheCloudAPI() }),
+            ("pull request API rejects off-origin pagination", { try await PullRequestTests().testPaginationRejectsThirdPartyHosts() }),
             ("terminal UTF-8 locale defaults and overrides", { try TerminalEncodingTests().testLocalePolicy() }),
             ("terminal Russian text through login shell", { try await TerminalEncodingTests().testRussianInputWithGUIEnvironment() }),
             ("image viewer sorted navigation and refresh", { try ImageTests().testListingNavigationAndRefresh() }),

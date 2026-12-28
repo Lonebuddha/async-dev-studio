@@ -73,6 +73,15 @@ When creating a project, you can select an existing default folder or use **New 
 
 Ctrl-click a local file path or a hyperlink to a local file in Terminal, Codex, or Claude. Images open in Image Viewer. Text and PDFs open in Text Editor. The project reuses a plugin whose folder contains the file or opens a temporary tab rooted in the file’s folder.
 
+### Pull Requests
+
+Add **Pull Requests** to a project and choose GitHub or Bitbucket Cloud. Enter one repository per line using `owner/repository` for GitHub or `workspace/repository` for Bitbucket. The plugin stores API tokens in macOS Keychain.
+
+- GitHub uses a personal access token. For a fine-grained token, select your repositories and grant **Pull requests** read and write access.
+- Bitbucket Cloud uses your Atlassian account email and an API token with `read:user:bitbucket`, `read:repository:bitbucket`, `read:pullrequest:bitbucket`, and `write:pullrequest:bitbucket`.
+
+Choose a repository and use **Mine** for PRs you authored or **Everyone** for the full repository list. Select a PR to browse its description, comments, commits, and file diffs. **New Pull Request** submits a title, description, and existing source and destination branch names. Use the linked service page for actions such as approving or merging a PR.
+
 Configuration is validated before saving. A cancelled form leaves the instance unchanged. Saving configuration does not silently restart a running session: changes apply on its next start unless the app supports a clearly identified live update. The user can explicitly restart an instance to apply changes.
 
 Passwords and tokens are stored through the operating system's credential storage. Project metadata stores references to those credentials. Configuration forms distinguish secret fields from ordinary values.
