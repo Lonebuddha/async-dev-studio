@@ -16,7 +16,7 @@ let package = Package(
         .target(name: "StudioPresentation", dependencies: ["StudioKernel"]),
         .target(name: "BrowserPlugin", dependencies: ["StudioKernel"]),
         .target(name: "TeamsPlugin", dependencies: ["StudioKernel", "BrowserPlugin"], resources: [.process("Resources")]),
-        .target(name: "EditorPlugin", dependencies: ["StudioKernel"]),
+        .target(name: "EditorPlugin", dependencies: ["StudioKernel"], resources: [.process("Resources")]),
         .target(name: "ImagePlugin", dependencies: ["StudioKernel"]),
         .target(name: "PTYSupport"),
         .target(name: "TerminalPlugin", dependencies: ["StudioKernel", "PTYSupport", .product(name: "SwiftTerm", package: "SwiftTerm")]),

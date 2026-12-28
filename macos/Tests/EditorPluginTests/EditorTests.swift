@@ -6,6 +6,34 @@ import WebKit
 @testable import EditorPlugin
 
 final class EditorTests {
+    @MainActor func testSpreadsheetCSVOpensAndReloadsAsReadOnlyGrid() throws {
+        try fixture { root in
+            let url = root.appendingPathComponent("Budget.CSV")
+            try "Name,Code,Notes\r\nRésumé,0012,\"First, second\nThird\"\r\n".write(to: url, atomically: true, encoding: .utf8)
+            let editor = try EditorWorkspace(folder: root)
+            let document = try editor.openFile(url)
+            guard case .spreadsheet(let file) = document.preview else {
+                return try expectTrue(false)
+            }
+            let sheets = try SpreadsheetReader.read(file)
+            try expectEqual(sheets.count, 1)
+            try expectEqual(sheets[0].rows, 2)
+            try expectEqual(sheets[0].columns, 3)
+            try expectEqual(sheets[0].value(row: 1, column: 0), "Résumé")
+            try expectEqual(sheets[0].value(row: 1, column: 1), "0012")
+            try expectEqual(sheets[0].value(row: 1, column: 2), "First, second\nThird")
+            document.updateText("Edit attempt")
+            try expectFalse(document.isDirty)
+            try "Updated".write(to: url, atomically: true, encoding: .utf8)
+            try editor.reload(document, discardChanges: false)
+            guard case .spreadsheet(let updated) = document.preview else {
+                return try expectTrue(false)
+            }
+            try expectNotEqual(updated.id, file.id)
+            try expectEqual(try SpreadsheetReader.read(updated).first?.value(row: 0, column: 0), "Updated")
+        }
+    }
+
     @MainActor func testHTMLPreviewRendersUnsavedTextAndRelativeStyles() async throws {
         _ = NSApplication.shared
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

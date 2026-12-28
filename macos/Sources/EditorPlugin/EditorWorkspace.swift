@@ -13,6 +13,7 @@ public final class EditorDocument: ObservableObject, Identifiable {
     enum Preview {
         case pdf(PDFDocument)
         case image(NSImage)
+        case spreadsheet(SpreadsheetFile)
     }
 
     public let id = UUID()
@@ -120,7 +121,9 @@ public final class EditorWorkspace: ObservableObject {
         let canonical = try fileSystem.canonicalFile(url)
         if let document = documents.first(where: { $0.url == canonical }) { selectedID = document.id; return document }
         let document: EditorDocument
-        if Self.isPDF(url) || Self.isPDF(canonical) {
+        if let format = SpreadsheetFile.Format(url: url) ?? SpreadsheetFile.Format(url: canonical) {
+            document = try EditorDocument(url: canonical, preview: .spreadsheet(readSpreadsheet(canonical, format: format)))
+        } else if Self.isPDF(url) || Self.isPDF(canonical) {
             document = try EditorDocument(url: canonical, preview: .pdf(readPDF(canonical)))
         } else if Self.isImage(url) || Self.isImage(canonical) {
             document = try EditorDocument(url: canonical, preview: .image(readImage(canonical)))
@@ -151,8 +154,17 @@ public final class EditorWorkspace: ObservableObject {
         switch document.preview {
         case .pdf: try document.didReloadPreview(.pdf(readPDF(document.url)))
         case .image: try document.didReloadPreview(.image(readImage(document.url)))
+        case .spreadsheet(let sheet):
+            try document.didReloadPreview(.spreadsheet(readSpreadsheet(document.url, format: sheet.format)))
         case nil: try document.didReload(fileSystem.read(document.url))
         }
+    }
+    private func readSpreadsheet(_ url: URL, format: SpreadsheetFile.Format) throws -> SpreadsheetFile {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > SpreadsheetReader.byteLimit {
+            throw SpreadsheetReader.Failure.tooLarge
+        }
+        return SpreadsheetFile(data: try fileSystem.readPreview(url), format: format)
     }
     private func readPDF(_ url: URL) throws -> PDFDocument {
         let data = try fileSystem.readPreview(url)

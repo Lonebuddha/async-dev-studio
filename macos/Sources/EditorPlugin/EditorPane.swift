@@ -73,7 +73,8 @@ private struct EditorDirectoryRows: View {
                 Button {
                     do { try workspace.openFile(entry.url) } catch { workspace.error = error.localizedDescription }
                 } label: {
-                    Label(entry.name, systemImage: "doc.text").lineLimit(1).help(entry.url.path)
+                    Label(entry.name, systemImage: SpreadsheetFile.Format(url: entry.url) == nil ? "doc.text" : "tablecells")
+                        .lineLimit(1).help(entry.url.path)
                 }.buttonStyle(.plain)
                     .modifier(EditorFileDragSource(workspace: workspace, file: entry.url, drag: fileDrag))
                     .contextMenu { EditorEntryMenu(workspace: workspace, entry: entry) }
@@ -185,6 +186,24 @@ private struct EditorEntryMenu: View {
     let workspace: EditorWorkspace
     let entry: EditorEntry
     var body: some View {
+        if !entry.isDirectory, SpreadsheetFile.Format(url: entry.url) != nil {
+            Menu("Open With") {
+                let apps = NSWorkspace.shared.urlsForApplications(toOpen: entry.url)
+                if apps.isEmpty {
+                    Button("No Compatible Apps Installed") {}.disabled(true)
+                }
+                ForEach(apps, id: \.self) { app in
+                    Button(FileManager.default.displayName(atPath: app.path)) {
+                        NSWorkspace.shared.open([entry.url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                            if let error {
+                                Task { @MainActor in workspace.error = error.localizedDescription }
+                            }
+                        }
+                    }
+                }
+            }
+            Divider()
+        }
         Button("Rename…") { EditorActions.rename(entry, workspace: workspace) }
         Button("Delete…", role: .destructive) { EditorActions.delete(entry, workspace: workspace) }
         Divider()
@@ -239,6 +258,8 @@ private struct EditorPreviewPane: View {
                 EditorImageView(image: image, name: document.url.lastPathComponent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(12)
+            case .spreadsheet(let file):
+                SpreadsheetPreview(file: file)
             case nil:
                 EmptyView()
             }

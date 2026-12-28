@@ -1,0 +1,3 @@
+SheetJS Community Edition 0.20.3, full standalone distribution.
+https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+Licensed under Apache 2.0. See SheetJS-LICENSE.txt.

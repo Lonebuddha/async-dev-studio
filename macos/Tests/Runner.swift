@@ -185,6 +185,7 @@ struct Runner {
             tests.append(("WebKit and Keychain process restart", { try await BrowserIntegrationTests().testProfileSurvivesProcessRestart() }))
         }
         if ProcessInfo.processInfo.environment["STUDIO_EDITOR_NATIVE_TESTS"] == "1" {
+            tests.append(("CSV opens as a read-only spreadsheet and reloads from disk", { try editor.testSpreadsheetCSVOpensAndReloadsAsReadOnlyGrid() }))
             tests.append(("native editor image previews and reload", { try editor.testNativeImageTabsOpenAndReload() }))
             tests.append(("native editor read-only PDF tabs and reload", { try editor.testNativePDFTabsAreReadOnlyAndReloadFromDisk() }))
             tests.append(("native Markdown preview formatting and links", { try editor.testMarkdownPreviewRendersFormattedText() }))

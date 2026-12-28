@@ -97,6 +97,8 @@ Drag a file onto a folder name in the tree or onto the root name above it to mov
 
 Selecting a PDF or an image such as PNG, JPEG, or GIF in the file tree opens it in a read-only tab alongside text files. Use **Refresh from Disk** to load a newer copy. Password-protected PDFs that require unlocking can be opened in Preview.
 
+Selecting a CSV or Excel file (`.xlsx`, `.xls`, `.xlsm`, or `.xlsb`) opens a read-only spreadsheet grid. Use the worksheet picker to browse a workbook and **Refresh from Disk** to see saved changes. The preview displays cached cell values and supports up to 10,000 rows and 256 columns per sheet for files up to 32 MB. Right-click a file in the tree and choose **Open With** to open it in a compatible installed app.
+
 Markdown tabs offer **Source**, **Preview**, and **Side by Side**. The read-only preview renders the current editor text, including unsaved edits. Each open tab remembers its view mode. Images appear as alt text.
 
 HTML tabs (`.html`, `.htm`, or `.hml`) offer the same three modes. The WebKit preview updates as you edit and loads relative assets from the document’s folder. Drag the divider to resize both panes or choose **Source** or **Preview** to give one pane the full editor area.

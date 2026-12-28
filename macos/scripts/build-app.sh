@@ -31,6 +31,7 @@ Path(sys.argv[1]).write_bytes(plistlib.dumps({
 PY
 cp "$macos_root/ThirdParty/SwiftTerm-LICENSE.txt" "$app_path/Contents/Resources/SwiftTerm-LICENSE.txt"
 /usr/bin/ditto "$binary_directory/AsyncDevStudioMacOS_TeamsPlugin.bundle" "$app_path/Contents/Resources/AsyncDevStudioMacOS_TeamsPlugin.bundle"
+/usr/bin/ditto "$binary_directory/AsyncDevStudioMacOS_EditorPlugin.bundle" "$app_path/Contents/Resources/AsyncDevStudioMacOS_EditorPlugin.bundle"
 cp "$macos_root/ThirdParty/Teams-icon-source.txt" "$app_path/Contents/Resources/Teams-icon-source.txt"
 cp "$macos_root/scripts/install-update.sh" "$app_path/Contents/Resources/install-update.sh"
 codesign --force --sign - "$app_path"
