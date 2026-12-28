@@ -32,6 +32,8 @@ public final class EditorDocument: ObservableObject, Identifiable {
         return nil
     }
     var pdfView: PDFView?
+    // Keep the loaded page and its native scroll position across SwiftUI view changes.
+    lazy var htmlPreview = HTMLPreviewPage().makePreview()
     public var encodingName: String { format.label }
     var diskData: Data
     var format: TextEncoding

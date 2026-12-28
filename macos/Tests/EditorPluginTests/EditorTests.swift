@@ -47,9 +47,11 @@ final class EditorTests {
         try expectTrue(document.hasSourcePreview)
         try expectTrue(document.isHTML)
         try expectFalse(document.isMarkdown)
-        document.updateText("<link rel='stylesheet' href='style.css'><body>Unsaved</body>")
-        let preview = HTMLPreviewPage()
-        let web = preview.makeWebView()
+        document.updateText("<link rel='stylesheet' href='style.css'><body style='min-height: 4000px'>Unsaved</body>")
+        let (preview, web) = document.htmlPreview
+        let host = HTMLPreviewHost(webView: web)
+        host.frame.size = CGSize(width: 640, height: 480)
+        host.layout()
         preview.load(document.text, file: document.url, in: web)
         let deadline = Date().addingTimeInterval(10)
         var result: String?
@@ -61,6 +63,20 @@ final class EditorTests {
         } while result == nil && Date() < deadline
         try expectEqual(result, "Unsaved|rgb(21, 43, 65)")
         try expectEqual(try String(contentsOf: file, encoding: .utf8), "<p>Saved</p>")
+
+        _ = try await web.evaluateJavaScript("window.scrollTo(0, 1200)")
+        try expectEqual(try await web.evaluateJavaScript("window.scrollY") as? Int, 1200)
+        let otherFile = folder.appendingPathComponent("other.html")
+        try "<p>Other tab</p>".write(to: otherFile, atomically: true, encoding: .utf8)
+        let other = try editor.openFile(otherFile)
+        try expectTrue(other.htmlPreview.webView !== web)
+
+        let reopened = try editor.openFile(file)
+        let reattached = HTMLPreviewHost(webView: reopened.htmlPreview.webView)
+        reattached.layout()
+        reopened.htmlPreview.page.load(reopened.text, file: reopened.url, in: reattached.webView)
+        try expectTrue(reattached.webView === web)
+        try expectEqual(try await reattached.webView.evaluateJavaScript("window.scrollY") as? Int, 1200)
     }
 
     @MainActor func testMarkdownPreviewRendersFormattedText() throws {

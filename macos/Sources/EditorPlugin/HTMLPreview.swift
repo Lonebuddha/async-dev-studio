@@ -3,12 +3,12 @@ import UniformTypeIdentifiers
 import WebKit
 
 struct HTMLPreview: View {
-    let text: String
-    let file: URL
+    @ObservedObject var document: EditorDocument
     @State private var renderedText: String?
 
     var body: some View {
-        HTMLPreviewSurface(text: renderedText ?? text, file: file)
+        let text = document.text
+        HTMLPreviewSurface(document: document, text: renderedText ?? text)
             .task(id: text) {
                 if renderedText != nil {
                     do { try await Task.sleep(for: .milliseconds(150)) }
@@ -21,15 +21,33 @@ struct HTMLPreview: View {
 }
 
 private struct HTMLPreviewSurface: NSViewRepresentable {
+    let document: EditorDocument
     let text: String
-    let file: URL
 
-    func makeCoordinator() -> HTMLPreviewPage { HTMLPreviewPage() }
+    func makeNSView(context: Context) -> HTMLPreviewHost {
+        HTMLPreviewHost(webView: document.htmlPreview.webView)
+    }
 
-    func makeNSView(context: Context) -> WKWebView { context.coordinator.makeWebView() }
+    func updateNSView(_ host: HTMLPreviewHost, context: Context) {
+        document.htmlPreview.page.load(text, file: document.url, in: host.webView)
+    }
+}
 
-    func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.load(text, file: file, in: webView)
+final class HTMLPreviewHost: NSView {
+    let webView: WKWebView
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(frame: webView.frame)
+        webView.autoresizingMask = []
+        addSubview(webView)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func layout() {
+        super.layout()
+        if !bounds.isEmpty && webView.frame != bounds { webView.frame = bounds }
     }
 }
 
@@ -41,13 +59,13 @@ final class HTMLPreviewPage: NSObject, WKURLSchemeHandler {
     private var text: String?
     private var file: URL?
 
-    func makeWebView() -> WKWebView {
+    func makePreview() -> (page: HTMLPreviewPage, webView: WKWebView) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.setURLSchemeHandler(self, forURLScheme: Self.scheme)
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.setAccessibilityLabel("HTML preview")
-        return webView
+        return (self, webView)
     }
 
     func load(_ text: String, file: URL, in webView: WKWebView) {

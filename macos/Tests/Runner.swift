@@ -189,7 +189,7 @@ struct Runner {
             tests.append(("native editor image previews and reload", { try editor.testNativeImageTabsOpenAndReload() }))
             tests.append(("native editor read-only PDF tabs and reload", { try editor.testNativePDFTabsAreReadOnlyAndReloadFromDisk() }))
             tests.append(("native Markdown preview formatting and links", { try editor.testMarkdownPreviewRendersFormattedText() }))
-            tests.append(("native HTML preview renders unsaved text and relative CSS", { try await editor.testHTMLPreviewRendersUnsavedTextAndRelativeStyles() }))
+            tests.append(("native HTML preview renders live text and keeps its scroll position", { try await editor.testHTMLPreviewRendersUnsavedTextAndRelativeStyles() }))
             tests.append(("native Markdown PDF current buffer and replacement", { try editor.testNativeMarkdownPDFUsesCurrentBufferAndReplacesSibling() }))
             tests.append(("native Markdown PDF pagination and empty files", { try editor.testNativeMarkdownPDFPaginationAndEmptyDocuments() }))
             tests.append(("native Markdown PDF failures preserve files and buffer", { try editor.testNativeMarkdownPDFFailureKeepsFilesAndBuffer() }))

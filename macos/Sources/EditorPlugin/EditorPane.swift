@@ -382,7 +382,7 @@ private struct EditorDocumentPane: View {
 
     @ViewBuilder private var previewPane: some View {
         if document.isHTML {
-            HTMLPreview(text: document.text, file: document.url)
+            HTMLPreview(document: document)
         } else {
             MarkdownPreview(text: document.text)
         }
