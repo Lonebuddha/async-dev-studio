@@ -82,6 +82,8 @@ Add **Pull Requests** to a project and choose GitHub or Bitbucket Cloud. Enter o
 
 Choose a repository and use **Mine** for PRs you authored or **Everyone** for the full repository list. Select a PR to browse its description, comments, commits, and file diffs. **New Pull Request** submits a title, description, and existing source and destination branch names. Use the linked service page for actions such as approving or merging a PR.
 
+Bitbucket Cloud shows the first page as soon as it arrives. Use **Load More** to browse older pull requests.
+
 Configuration is validated before saving. A cancelled form leaves the instance unchanged. Saving configuration does not silently restart a running session: changes apply on its next start unless the app supports a clearly identified live update. The user can explicitly restart an instance to apply changes.
 
 Passwords and tokens are stored through the operating system's credential storage. Project metadata stores references to those credentials. Configuration forms distinguish secret fields from ordinary values.

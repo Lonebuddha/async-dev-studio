@@ -40,7 +40,7 @@ final class PullRequestTests {
                 throw URLError(.unsupportedURL)
             }
         }
-        let listed = try await api.list(repository: "company/app")
+        let listed = try await api.list(repository: "company/app").requests
         try expectEqual(listed.count, 2)
         try expectEqual(listed.filter(\.mine).map(\.id), [2])
         let detail = try await api.detail(repository: "company/app", id: 2)
@@ -68,11 +68,14 @@ final class PullRequestTests {
             case ("GET", "/2.0/user"):
                 return Self.response(address, json: #"{"uuid":"{me}","display_name":"Developer"}"#)
             case ("GET", root) where address.query == "page=2&pagelen=10":
-                return Self.response(address, json: #"{"values":[{"id":5,"title":"Other PR","state":"MERGED","author":{"uuid":"{other}"}}]}"#)
+                return Self.response(address, json: #"{"values":[{"id":5,"title":"Older PR","state":"MERGED","author":{"uuid":"{me}"}}]}"#)
             case ("GET", root):
                 try expectTrue(address.query?.contains("state=MERGED") == true)
                 try expectFalse(address.query?.contains("pagelen") == true)
-                return Self.response(address, json: "{\"values\":[" + Self.bitbucketPR + "],"
+                let query = URLComponents(url: address, resolvingAgainstBaseURL: false)?.queryItems
+                try expectEqual(query?.first { $0.name == "q" }?.value, "author.uuid = \"{me}\"")
+                try expectEqual(query?.first { $0.name == "sort" }?.value, "-updated_on")
+                return Self.response(address, json: "{\"size\":2,\"values\":[" + Self.bitbucketPR + "],"
                     + "\"next\":\"https://api.bitbucket.org\(root)?page=2&pagelen=10\"}")
             case ("GET", root + "/4/comments"):
                 return Self.response(address, json: #"{"values":[{"content":{"raw":"Reply"},"inline":{"path":"README.md","to":3}}]}"#)
@@ -91,9 +94,13 @@ final class PullRequestTests {
                 throw URLError(.unsupportedURL)
             }
         }
-        let listed = try await api.list(repository: "workspace/repo")
-        try expectEqual(Set(listed.map(\.id)), Set([4, 5]))
-        try expectEqual(listed.filter(\.mine).map(\.id), [4])
+        let first = try await api.list(repository: "workspace/repo", mineOnly: true)
+        try expectEqual(first.total, 2)
+        try expectEqual(first.requests.filter(\.mine).map(\.id), [4])
+        guard let next = first.next else { throw URLError(.badServerResponse) }
+        let second = try await api.nextListPage(next)
+        try expectEqual(second.requests.filter(\.mine).map(\.id), [5])
+        try expectNil(second.next)
         let comments = try await api.comments(repository: "workspace/repo", id: 4)
         try expectEqual(comments.first?.context, "README.md:3")
         let commits = try await api.commits(repository: "workspace/repo", id: 4)
@@ -113,8 +120,10 @@ final class PullRequestTests {
             if address.path == "/2.0/user" { return Self.response(address, json: #"{"uuid":"{me}"}"#) }
             return Self.response(address, json: #"{"values":[],"next":"https://example.test/next"}"#)
         }
+        let first = try await api.list(repository: "workspace/repo")
+        guard let next = first.next else { throw URLError(.badServerResponse) }
         do {
-            _ = try await api.list(repository: "workspace/repo")
+            _ = try await api.nextListPage(next)
         } catch {
             try expectTrue(error.localizedDescription.contains("outside the configured service"))
             return

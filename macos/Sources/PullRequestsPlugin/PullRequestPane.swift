@@ -67,6 +67,11 @@ private struct RepositoryPullRequests: View {
     @State private var selectedID: Int?
     @State private var refresh = 0
     @State private var isLoading = true
+    @State private var isLoadingMore = false
+    @State private var pageRequest = 0
+    @State private var nextPage: PullRequestListPage.Cursor?
+    @State private var total: Int?
+    @State private var pageError: String?
     @State private var error: String?
     @State private var creating = false
 
@@ -82,11 +87,12 @@ private struct RepositoryPullRequests: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(maxWidth: 170)
+                .disabled(isLoadingMore)
                 Spacer()
                 Button { refresh += 1 } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .disabled(isLoading)
+                    .disabled(isLoadingMore)
                 Button { creating = true } label: { Label("New Pull Request", systemImage: "plus") }
-                    .disabled(isLoading)
+                    .disabled(isLoading || isLoadingMore)
             }
             .padding(10)
             Divider()
@@ -118,20 +124,59 @@ private struct RepositoryPullRequests: View {
                     }
                 }
             }
+            if nextPage != nil && !isLoading {
+                Divider()
+                HStack {
+                    if let pageError {
+                        Text(pageError).font(.caption).foregroundStyle(.secondary)
+                    } else if let total {
+                        Text("Showing \(requests.count) of \(total)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if isLoadingMore { ProgressView().controlSize(.small) }
+                    Button(pageError == nil ? "Load More" : "Retry Page") { pageRequest += 1 }
+                        .disabled(isLoadingMore)
+                }
+                .padding(8)
+            }
+        }
+        .onChange(of: mineOnly) {
+            if api.configuration.provider == .bitbucket { refresh += 1 }
         }
         .task(id: refresh) {
             isLoading = true
             error = nil
+            pageError = nil
+            nextPage = nil
+            requests = []
             do {
-                let loaded = try await api.list(repository: repository)
+                let loaded = try await api.list(repository: repository, mineOnly: mineOnly)
                 try Task.checkCancellation()
-                requests = loaded
+                requests = loaded.requests
+                nextPage = loaded.next
+                total = loaded.total
                 isLoading = false
             } catch {
                 if !Task.isCancelled {
                     self.error = error.localizedDescription
                     isLoading = false
                 }
+            }
+        }
+        .task(id: pageRequest) {
+            guard pageRequest != 0, let cursor = nextPage else { return }
+            isLoadingMore = true
+            pageError = nil
+            defer { isLoadingMore = false }
+            do {
+                let loaded = try await api.nextListPage(cursor)
+                try Task.checkCancellation()
+                var ids = Set(requests.map(\.id))
+                requests += loaded.requests.filter { ids.insert($0.id).inserted }
+                nextPage = loaded.next
+                total = loaded.total ?? total
+            } catch {
+                if !Task.isCancelled { pageError = error.localizedDescription }
             }
         }
         .sheet(isPresented: $creating) {
@@ -141,6 +186,7 @@ private struct RepositoryPullRequests: View {
                                             mine: true, summary: created.summary, source: created.source,
                                             destination: created.destination, updated: created.updated, link: created.link), at: 0)
                 selectedID = created.id
+                if let total { self.total = total + 1 }
             }
         }
     }

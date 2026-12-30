@@ -39,6 +39,18 @@ struct PullRequestDraft {
     var destination = ""
 }
 
+struct PullRequestListPage {
+    let requests: [PullRequest]
+    let total: Int?
+    let next: Cursor?
+
+    struct Cursor {
+        fileprivate let url: URL
+        fileprivate let viewer: User
+        fileprivate let visited: Set<URL>
+    }
+}
+
 struct PullRequestAPI {
     typealias Transport = (URLRequest) async throws -> (Data, URLResponse)
     let configuration: PullRequestConfiguration
@@ -52,14 +64,35 @@ struct PullRequestAPI {
         self.transport = transport ?? { try await PullRequestNetwork.session.data(for: $0) }
     }
 
-    func list(repository: String) async throws -> [PullRequest] {
+    func list(repository: String, mineOnly: Bool = false) async throws -> PullRequestListPage {
         let viewer: User = try await decode(url("/user"))
         guard viewer.identifier != nil else { throw PullRequestError.message("The API did not identify your account.") }
-        let parameters = provider == .github
-            ? [URLQueryItem(name: "state", value: "all")]
-            : ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"].map { URLQueryItem(name: "state", value: $0) }
-        let records: [PullWire] = try await pages(url(path(repository), parameters: parameters))
-        return records.map { $0.presentation(viewer: viewer) }.sorted { $0.updated > $1.updated }
+        if provider == .github {
+            let records: [PullWire] = try await pages(url(path(repository), parameters: [URLQueryItem(name: "state", value: "all")]))
+            let requests = records.map { $0.presentation(viewer: viewer) }.sorted { $0.updated > $1.updated }
+            return PullRequestListPage(requests: requests, total: nil, next: nil)
+        }
+
+        var parameters = ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"].map { URLQueryItem(name: "state", value: $0) }
+        parameters.append(URLQueryItem(name: "sort", value: "-updated_on"))
+        if mineOnly {
+            guard let uuid = viewer.uuid else { throw PullRequestError.message("Bitbucket did not return your account’s UUID.") }
+            let quoted = String(decoding: try JSONEncoder().encode(uuid), as: UTF8.self)
+            parameters.append(URLQueryItem(name: "q", value: "author.uuid = " + quoted))
+        }
+        let address = url(path(repository), parameters: parameters)
+        return try await nextListPage(PullRequestListPage.Cursor(url: address, viewer: viewer, visited: []))
+    }
+
+    func nextListPage(_ cursor: PullRequestListPage.Cursor) async throws -> PullRequestListPage {
+        var visited = cursor.visited
+        guard visited.insert(cursor.url).inserted else { throw PullRequestError.message("The API repeated a page.") }
+        let page: Page<PullWire> = try await decode(cursor.url)
+        return PullRequestListPage(
+            requests: page.values.map { $0.presentation(viewer: cursor.viewer) },
+            total: page.size,
+            next: page.next.map { PullRequestListPage.Cursor(url: $0, viewer: cursor.viewer, visited: visited) }
+        )
     }
 
     func detail(repository: String, id: Int) async throws -> PullRequest {
@@ -234,6 +267,7 @@ private final class PullRequestNetwork: NSObject, URLSessionTaskDelegate {
 
 private struct Page<T: Decodable>: Decodable {
     let values: [T]
+    let size: Int?
     let next: URL?
 }
 
