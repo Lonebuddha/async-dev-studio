@@ -140,8 +140,10 @@ struct PullRequestAPI {
 
     private func pages<T: Decodable>(_ first: URL) async throws -> [T] {
         var initial = URLComponents(url: first, resolvingAgainstBaseURL: false)!
-        let pageSize = URLQueryItem(name: provider == .github ? "per_page" : "pagelen", value: "100")
-        initial.queryItems = (initial.queryItems ?? []) + [pageSize]
+        // Bitbucket can reject an explicit page size. Let it choose the size and follow its next links.
+        if provider == .github {
+            initial.queryItems = (initial.queryItems ?? []) + [URLQueryItem(name: "per_page", value: "100")]
+        }
         var next = initial.url
         var visited = Set<URL>()
         var result: [T] = []

@@ -67,9 +67,13 @@ final class PullRequestTests {
             switch (request.httpMethod, address.path) {
             case ("GET", "/2.0/user"):
                 return Self.response(address, json: #"{"uuid":"{me}","display_name":"Developer"}"#)
+            case ("GET", root) where address.query == "page=2&pagelen=10":
+                return Self.response(address, json: #"{"values":[{"id":5,"title":"Other PR","state":"MERGED","author":{"uuid":"{other}"}}]}"#)
             case ("GET", root):
                 try expectTrue(address.query?.contains("state=MERGED") == true)
-                return Self.response(address, json: "{\"values\":[" + Self.bitbucketPR + "]}")
+                try expectFalse(address.query?.contains("pagelen") == true)
+                return Self.response(address, json: "{\"values\":[" + Self.bitbucketPR + "],"
+                    + "\"next\":\"https://api.bitbucket.org\(root)?page=2&pagelen=10\"}")
             case ("GET", root + "/4/comments"):
                 return Self.response(address, json: #"{"values":[{"content":{"raw":"Reply"},"inline":{"path":"README.md","to":3}}]}"#)
             case ("GET", root + "/4/commits"):
@@ -88,6 +92,7 @@ final class PullRequestTests {
             }
         }
         let listed = try await api.list(repository: "workspace/repo")
+        try expectEqual(Set(listed.map(\.id)), Set([4, 5]))
         try expectEqual(listed.filter(\.mine).map(\.id), [4])
         let comments = try await api.comments(repository: "workspace/repo", id: 4)
         try expectEqual(comments.first?.context, "README.md:3")
