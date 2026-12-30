@@ -37,7 +37,7 @@ public struct PullRequestPane: View {
     }
 }
 
-private struct PullRequestBrowser: View {
+struct PullRequestBrowser: View {
     let api: PullRequestAPI
     @State private var repository: String
 
@@ -125,6 +125,7 @@ private struct RepositoryPullRequests: View {
                             .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ContentUnavailableView("Select a Pull Request", systemImage: "arrow.triangle.branch")
+                            .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }

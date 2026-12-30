@@ -211,6 +211,9 @@ struct Runner {
             tests.append(("directory picker cancellation and stale callbacks", { try DirectoryPickerTests().testCancellationAndStaleCompletionNeverChangeConfiguration() }))
             tests.append(("directory picker missing window, invalid selection and disabled controls", { try DirectoryPickerTests().testMissingWindowInvalidSelectionAndDisabledControls() }))
         }
+        if ProcessInfo.processInfo.environment["STUDIO_PULL_REQUEST_NATIVE_TESTS"] == "1" {
+            tests.append(("pull request layout fills the browser", { try await PullRequestTests().testBrowserLayout() }))
+        }
         if ProcessInfo.processInfo.environment["STUDIO_IMAGE_NATIVE_TESTS"] == "1" {
             tests.append(("image viewer native canvas keyboard and fit", { try ImageTests().testNativeCanvasNavigationAndFit() }))
         }

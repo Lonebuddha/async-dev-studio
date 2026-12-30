@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 @testable import PullRequestsPlugin
 
 final class PullRequestTests {
@@ -129,6 +130,50 @@ final class PullRequestTests {
             return
         }
         try expectTrue(false)
+    }
+
+    @MainActor
+    func testBrowserLayout() async throws {
+        let config = PullRequestConfiguration(provider: .bitbucket, repositories: ["workspace/repo"], email: "person@example.com")
+        let api = PullRequestAPI(configuration: config, token: "fixture") { request in
+            let address = try Self.address(request)
+            if address.path == "/2.0/user" { return Self.response(address, json: #"{"uuid":"{me}"}"#) }
+            return Self.response(address, json: #"{"size":12,"values":[\#(Self.bitbucketPR)],"next":"https://api.bitbucket.org/next"}"#)
+        }
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: PullRequestBrowser(api: api))
+        window.contentView = host
+        window.alphaValue = 0
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        func splitView(in view: NSView) -> NSSplitView? {
+            if let split = view as? NSSplitView { return split }
+            for child in view.subviews {
+                if let split = splitView(in: child) { return split }
+            }
+            return nil
+        }
+
+        // Wait for the first page to replace the loading indicator, without selecting a PR.
+        for _ in 0..<100 {
+            host.layoutSubtreeIfNeeded()
+            if splitView(in: host) != nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        guard let split = splitView(in: host) else { throw URLError(.timedOut) }
+        func checkLayout() throws {
+            host.layoutSubtreeIfNeeded()
+            let frame = split.convert(split.bounds, to: host)
+            // Allow space for both toolbars and the pagination footer.
+            try expectTrue(frame.minY < 120)
+            try expectTrue(frame.height >= host.bounds.height - 160)
+            try expectTrue(abs(frame.width - host.bounds.width) < 1)
+        }
+        try checkLayout()
+        window.setContentSize(NSSize(width: 860, height: 550))
+        try checkLayout()
     }
 
     private static let gitHubPR = #"{"id":50,"number":2,"title":"Add feature","state":"open","user":{"id":7,"login":"me"},"updated_at":"2026-04-04T00:00:00Z"}"#
