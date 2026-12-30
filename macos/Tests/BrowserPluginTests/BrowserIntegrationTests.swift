@@ -31,7 +31,7 @@ final class BrowserIntegrationTests {
 
     static func probe(operation: String, id: UUID) async throws {
         _ = NSApplication.shared
-        let vault = KeychainCookieVault()
+        let vault = AppCookieVault(localStorage: false)
         // Instantiate a store to initialize WebKit's main run loop before its removal API.
         _ = WKWebsiteDataStore.default()
         if operation == "delete" {

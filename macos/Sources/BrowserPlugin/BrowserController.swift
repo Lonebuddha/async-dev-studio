@@ -25,7 +25,7 @@ public final class BrowserController: NSObject, ObservableObject, WKNavigationDe
     private var popups: [BrowserPopup] = []
     private var observingCookies = false
 
-    public init(profileID: UUID, configuration: BrowserConfiguration, navigationStore: BrowserNavigationStore, vault: any CookieVault = KeychainCookieVault(), plugin: BrowserPlugin = BrowserPlugin()) {
+    public init(profileID: UUID, configuration: BrowserConfiguration, navigationStore: BrowserNavigationStore, vault: any CookieVault = AppCookieVault(), plugin: BrowserPlugin = BrowserPlugin()) {
         self.plugin = plugin
         self.profileID = profileID
         self.configuration = configuration

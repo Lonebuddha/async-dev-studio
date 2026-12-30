@@ -75,7 +75,7 @@ Ctrl-click a local file path or a hyperlink to a local file in Terminal, Codex, 
 
 ### Pull Requests
 
-Add **Pull Requests** to a project and choose GitHub or Bitbucket Cloud. Enter one repository per line using `owner/repository` for GitHub or `workspace/repository` for Bitbucket. The plugin stores API tokens in macOS Keychain.
+Add **Pull Requests** to a project and choose GitHub or Bitbucket Cloud. Enter one repository per line using `owner/repository` for GitHub or `workspace/repository` for Bitbucket. The plugin uses Studio’s credential store for API tokens.
 
 - GitHub uses a personal access token. For a fine-grained token, select your repositories and grant **Pull requests** read and write access.
 - Bitbucket Cloud uses your Atlassian account email and an API token with `read:user:bitbucket`, `read:repository:bitbucket`, `read:pullrequest:bitbucket`, and `write:pullrequest:bitbucket`.
@@ -86,7 +86,7 @@ Bitbucket Cloud shows the first page as soon as it arrives. Use **Load More** to
 
 Configuration is validated before saving. A cancelled form leaves the instance unchanged. Saving configuration does not silently restart a running session: changes apply on its next start unless the app supports a clearly identified live update. The user can explicitly restart an instance to apply changes.
 
-Passwords and tokens are stored through the operating system's credential storage. Project metadata stores references to those credentials. Configuration forms distinguish secret fields from ordinary values.
+Studio uses macOS Keychain by default for Pull Requests tokens and browser session cookies. **File → Use Local Credential Storage…** moves them as they are accessed to user-only files under `~/Library/Application Support/AsyncDevStudio/Credentials/`. Existing items may require one final Keychain approval. The files are unencrypted and accessible to other processes running under the same macOS account. Project metadata stores credential references.
 
 ## Teams instances
 

@@ -24,7 +24,7 @@ public struct PullRequestPane: View {
             do {
                 let configuration = try JSONDecoder().decode(PullRequestConfiguration.self, from: instance.configuration)
                 try configuration.validate()
-                api = PullRequestAPI(configuration: configuration, token: try PullRequestKeychain().token(for: configuration.credentialID))
+                api = PullRequestAPI(configuration: configuration, token: try PullRequestCredentials().token(for: configuration.credentialID))
                 error = nil
             } catch {
                 self.error = error.localizedDescription

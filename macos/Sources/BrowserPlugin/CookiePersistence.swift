@@ -1,5 +1,5 @@
 import Foundation
-import Security
+import StudioPlatform
 import WebKit
 
 public protocol CookieVault {
@@ -8,47 +8,16 @@ public protocol CookieVault {
     func delete(profileID: UUID) throws
 }
 
-/// Session credentials belong in Keychain, never the workspace or a plaintext cookie file.
-public struct KeychainCookieVault: CookieVault {
-    private let service = "dev.asyncstudio.browser.session-cookies"
-    public init() {}
-    private func query(_ id: UUID) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service, kSecAttrAccount as String: id.uuidString,
-         kSecAttrSynchronizable as String: false]
+public struct AppCookieVault: CookieVault {
+    private let store: AppCredentialStore
+
+    public init(localStorage: Bool? = nil) {
+        store = AppCredentialStore(.browserSession, localStorage: localStorage)
     }
-    public func load(profileID: UUID) throws -> Data? {
-        var query = query(profileID)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        try check(status)
-        guard let data = result as? Data else { throw BrowserError.storage("Couldn’t read saved browser credentials.") }
-        return data
-    }
-    public func save(_ data: Data, profileID: UUID) throws {
-        let query = query(profileID)
-        let attributes: [String: Any] = [kSecValueData as String: data]
-        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            var item = query
-            item[kSecValueData as String] = data
-            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            try check(SecItemAdd(item as CFDictionary, nil))
-        } else { try check(status) }
-    }
-    public func delete(profileID: UUID) throws {
-        let status = SecItemDelete(query(profileID) as CFDictionary)
-        if status != errSecItemNotFound { try check(status) }
-    }
-    private func check(_ status: OSStatus) throws {
-        guard status == errSecSuccess else {
-            let message = SecCopyErrorMessageString(status, nil) as String? ?? "Keychain error \(status)"
-            throw BrowserError.storage("Couldn’t save or restore browser login state: \(message)")
-        }
-    }
+
+    public func load(profileID: UUID) throws -> Data? { try store.load(profileID) }
+    public func save(_ data: Data, profileID: UUID) throws { try store.save(data, id: profileID) }
+    public func delete(profileID: UUID) throws { try store.delete(profileID) }
 }
 
 /// Snapshots cookies without changing their expiry or session/security attributes.

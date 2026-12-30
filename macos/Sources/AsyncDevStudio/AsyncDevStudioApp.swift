@@ -19,6 +19,7 @@ struct AsyncDevStudioApp: App {
     @StateObject private var application = ApplicationModel()
     @StateObject private var updates = ApplicationUpdates()
     @AppStorage("showArchivedProjects") private var showArchivedProjects = false
+    @AppStorage(AppCredentialStore.localStoragePreference) private var usesLocalCredentialStorage = false
 
     var body: some Scene {
         WindowGroup("Async Dev Studio") {
@@ -83,10 +84,27 @@ struct AsyncDevStudioApp: App {
                 Button("Restart", action: delegate.restart)
                 Button("Install Update & Restart", action: delegate.installUpdate)
                     .disabled(updates.pending == nil)
+                Button(usesLocalCredentialStorage ? "Local Credential Storage Enabled" : "Use Local Credential Storage…") {
+                    enableLocalCredentialStorage()
+                }
+                .disabled(usesLocalCredentialStorage)
                 Divider()
                 Toggle("Show Archived Project", isOn: $showArchivedProjects)
             }
         }
+    }
+
+    @MainActor private func enableLocalCredentialStorage() {
+        let alert = NSAlert()
+        alert.messageText = "Use Local Credential Storage?"
+        alert.informativeText = """
+        Studio will store Pull Requests tokens and browser sessions in unencrypted files in your Library’s Application Support folder. Other apps running under your macOS account can read them.
+
+        You may need to allow one final Keychain request for each existing credential.
+        """
+        alert.addButton(withTitle: "Use Local Storage")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { usesLocalCredentialStorage = true }
     }
 }
 
@@ -670,7 +688,7 @@ struct WorkspaceView: View {
 
     private func savePullRequests(_ request: PullRequestEditRequest, name: String,
                                   configuration: PullRequestConfiguration, token: String?) throws {
-        let vault = PullRequestKeychain()
+        let vault = PullRequestCredentials()
         if let token { try vault.save(token, for: configuration.credentialID) }
         do {
             let data = try JSONEncoder().encode(configuration)
@@ -693,7 +711,7 @@ struct WorkspaceView: View {
 
     private func removePullRequestCredentials(_ instance: AppInstance) throws {
         let config = try JSONDecoder().decode(PullRequestConfiguration.self, from: instance.configuration)
-        try PullRequestKeychain().delete(config.credentialID)
+        try PullRequestCredentials().delete(config.credentialID)
     }
 
     private func configure(_ instance: AppInstance, projectID: UUID) {

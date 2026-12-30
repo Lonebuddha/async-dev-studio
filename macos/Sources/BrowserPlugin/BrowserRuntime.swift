@@ -9,7 +9,7 @@ public final class BrowserRuntime: ObservableObject {
     private let navigationStore: BrowserNavigationStore
     private let vault: any CookieVault
     private let plugins: [String: BrowserPlugin]
-    public init(directory: URL, vault: any CookieVault = KeychainCookieVault(), plugins: [BrowserPlugin] = [BrowserPlugin()]) {
+    public init(directory: URL, vault: any CookieVault = AppCookieVault(), plugins: [BrowserPlugin] = [BrowserPlugin()]) {
         navigationStore = BrowserNavigationStore(directory: directory)
         self.vault = vault
         self.plugins = Dictionary(uniqueKeysWithValues: plugins.map { ($0.descriptor.id, $0) })

@@ -43,7 +43,7 @@ Choose **Add Browser** in a selected project, enter a name and initial website, 
 
 Each browser instance has a persistent WebKit profile identified by its saved instance UUID. Cookies, local storage, and IndexedDB belong to that profile; two instances can use different accounts on the same website. These profiles are separate from Safari and other browsers. Renaming an instance keeps its profile.
 
-Cookie changes and completed navigations trigger a Keychain snapshot. Both session and persistent cookies are saved with their original expiry and security attributes; expired cookies are excluded. This preserves session-only login cookies and avoids WebKit’s delayed disk flush when quitting immediately after a login. Restoration finishes before the first page request. Logging out updates the snapshot, so reopening does not restore the old login. Closing a tab and normal application shutdown wait for saving; a save failure is shown and blocks that close/quit attempt.
+Cookie changes and completed navigations trigger a cookie snapshot. Both session and persistent cookies are saved with their original expiry and security attributes; expired cookies are excluded. This preserves session-only login cookies and avoids WebKit’s delayed disk flush when quitting immediately after a login. Restoration finishes before the first page request. Logging out updates the snapshot, so reopening does not restore the old login. Closing a tab and normal application shutdown wait for saving; a save failure is shown and blocks that close/quit attempt.
 
 Close and reopen the app, then select the same browser instance: it restores its last visited page and existing login state. Open-tab layout itself is not restored automatically. The initial website is used only when there is no saved page; editing it or the instance name does not reset the current session. **Delete…** removes the definition, WebKit profile, remembered cookies, and last-page metadata after confirmation.
 
@@ -53,7 +53,7 @@ Website expiry, server-side logout, enterprise authentication policies, or an id
 
 Choose **Add Teams** from the project context menu, toolbar, or overview. Enter an instance name and, if needed, a different Teams starting URL. Open the instance directly under its project; it displays the official Microsoft Teams icon.
 
-`TeamsPlugin` subclasses the open `BrowserPlugin` class. It inherits URL validation and configuration, and reuses the browser’s WebKit controller, tabs, popup windows, independent persistent profiles, Keychain cookie snapshots, close/quit handling, and profile deletion. Its overrides provide Teams defaults, Safari identification, and recovery from saved Teams rejection pages. The generic browser applies no Teams identification or URL rewriting. Existing Browser instances remain Browser instances; create a Teams instance for Teams-specific behavior.
+`TeamsPlugin` subclasses the open `BrowserPlugin` class. It inherits URL validation and configuration, and reuses the browser’s WebKit controller, tabs, popup windows, independent persistent profiles, cookie snapshots, close/quit handling, and profile deletion. Its overrides provide Teams defaults, Safari identification, and recovery from saved Teams rejection pages. The generic browser applies no Teams identification or URL rewriting. Existing Browser instances remain Browser instances; create a Teams instance for Teams-specific behavior.
 
 The Teams plugin identifies desktop WebKit using the installed Safari version, including in login popups. Generic WKWebView identification omits Safari’s browser/version tokens, which can cause Teams to reject it before sign-in. Saved Teams “unsupported browser” pages are retried from the Teams entry point when the instance reopens. Existing profiles and login cookies are retained. An isolated comparison on macOS 14.2.1/Safari 17.2.1 reproduced the rejection with generic WebKit and reached Microsoft sign-in with Safari identification; authenticated chats and calls were not tested.
 
@@ -152,7 +152,7 @@ Sources/CodexPlugin/           Terminal subclass, Codex launch policy and sessio
 Sources/EditorPlugin/          Folder/file models, atomic text storage, AppKit editor, nested tree/tabs
 Sources/ImagePlugin/           Folder browser, thumbnail grid, ImageIO loading, native zoom/pan canvas
 Sources/TeamsPlugin/           Browser subclass, Teams compatibility policies, official icon resource
-Sources/BrowserPlugin/         WebKit views, isolated profiles, Keychain snapshots, navigation storage
+Sources/BrowserPlugin/         WebKit views, isolated profiles, cookie snapshots, navigation storage
 Sources/PTYSupport/            Small C bridge for async-signal-safe fork/exec and PTY operations
 Sources/AsyncDevStudio/        SwiftUI shell and platform composition root
 Tests/                        Behavioral and PTY integration tests
@@ -174,7 +174,7 @@ The storage document now writes version 2, while still reading existing version-
 
 Corrupt or unsupported workspace files produce a startup error rather than being overwritten. Create/update/delete commands publish changes only after saving succeeds. Terminal processes, terminal output, and tab layout are not persisted: after restart, definitions remain in the tree and opening an instance starts a fresh shell. No startup commands run solely because the app launches.
 
-Browser definitions use the same version-2 workspace document with app type `browser` and versioned URL configuration. WebKit manages website storage in its platform-owned data directories; instance UUIDs address those profiles through its public API. Cookie snapshots are stored in macOS Keychain under service `dev.asyncstudio.browser.session-cookies` and the instance UUID, with device-only accessibility. Credentials are not written into `projects.json`. Last-page URLs are separate atomic JSON files under `~/Library/Application Support/AsyncDevStudio/BrowserNavigation/`. An ad-hoc development build may trigger Keychain access prompts after rebuilding; distribution signing should use a stable signing identity.
+Browser definitions use the same version-2 workspace document with app type `browser` and versioned URL configuration. WebKit manages website storage in its platform-owned data directories; instance UUIDs address those profiles through its public API. By default, cookie snapshots are stored in macOS Keychain under service `dev.asyncstudio.browser.session-cookies` and the instance UUID, with device-only accessibility. Credentials are not written into `projects.json`. Last-page URLs are separate atomic JSON files under `~/Library/Application Support/AsyncDevStudio/BrowserNavigation/`. An ad-hoc development build may trigger Keychain prompts after rebuilding. **File → Use Local Credential Storage…** offers an opt-in alternative for cookie snapshots and Pull Requests tokens. The local store uses unencrypted files under `~/Library/Application Support/AsyncDevStudio/Credentials/` with access restricted to the same macOS account. Existing Keychain entries migrate when accessed.
 
 ## Current limits
 
