@@ -9,11 +9,9 @@ public protocol CookieVault {
 }
 
 public struct AppCookieVault: CookieVault {
-    private let store: AppCredentialStore
+    private let store = AppCredentialStore(.browserSession)
 
-    public init(localStorage: Bool? = nil) {
-        store = AppCredentialStore(.browserSession, localStorage: localStorage)
-    }
+    public init() {}
 
     public func load(profileID: UUID) throws -> Data? { try store.load(profileID) }
     public func save(_ data: Data, profileID: UUID) throws { try store.save(data, id: profileID) }

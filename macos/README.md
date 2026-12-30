@@ -126,7 +126,7 @@ Tests are a Swift executable with assertions and a nonzero exit code on failure,
 STUDIO_WEBKIT_INTEGRATION=1 ./macos/scripts/test.sh
 ```
 
-The integration test creates temporary named WebKit profiles and fake cookies in Keychain, verifies restoration in a separate process, checks profile isolation, and deletes its test data. It needs access to the user’s WebKit and Keychain storage. It does not log into a real service.
+The integration test creates temporary named WebKit profiles and fake cookies in local credential storage, verifies restoration in a separate process, checks profile isolation, and deletes its test data. It needs access to WebKit and the app’s credential directory. It does not log into a real service.
 
 Native editor integration tests run against hidden AppKit controls and temporary files to check editing, separate per-file undo/redo, and indentation/CRLF handling:
 
@@ -174,7 +174,7 @@ The storage document now writes version 2, while still reading existing version-
 
 Corrupt or unsupported workspace files produce a startup error rather than being overwritten. Create/update/delete commands publish changes only after saving succeeds. Terminal processes, terminal output, and tab layout are not persisted: after restart, definitions remain in the tree and opening an instance starts a fresh shell. No startup commands run solely because the app launches.
 
-Browser definitions use the same version-2 workspace document with app type `browser` and versioned URL configuration. WebKit manages website storage in its platform-owned data directories; instance UUIDs address those profiles through its public API. By default, cookie snapshots are stored in macOS Keychain under service `dev.asyncstudio.browser.session-cookies` and the instance UUID, with device-only accessibility. Credentials are not written into `projects.json`. Last-page URLs are separate atomic JSON files under `~/Library/Application Support/AsyncDevStudio/BrowserNavigation/`. An ad-hoc development build may trigger Keychain prompts after rebuilding. **File → Use Local Credential Storage…** offers an opt-in alternative for cookie snapshots and Pull Requests tokens. The local store uses unencrypted files under `~/Library/Application Support/AsyncDevStudio/Credentials/` with access restricted to the same macOS account. Existing Keychain entries migrate when accessed.
+Browser definitions use the same version-2 workspace document with app type `browser` and versioned URL configuration. WebKit manages website storage in its platform-owned data directories; instance UUIDs address those profiles through its public API. Studio stores cookie snapshots and Pull Requests tokens in unencrypted, user-only files under `~/Library/Application Support/AsyncDevStudio/Credentials/`. Existing Keychain entries migrate when first accessed. Project definitions contain credential references. Last-page URLs are separate atomic JSON files under `~/Library/Application Support/AsyncDevStudio/BrowserNavigation/`.
 
 ## Current limits
 

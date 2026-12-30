@@ -9,27 +9,21 @@ public enum AppCredentialKind: String {
 }
 
 public struct AppCredentialStore {
-    public static let localStoragePreference = "useLocalCredentialStorage"
-
     private let local: PrivateCredentialFiles
     private let keychain: any CredentialKeychain
-    private let useLocalStorage: () -> Bool
 
-    public init(_ kind: AppCredentialKind, localStorage: Bool? = nil) {
+    public init(_ kind: AppCredentialKind) {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AsyncDevStudio/Credentials", isDirectory: true)
-        self.init(kind: kind, directory: directory, keychain: SystemCredentialKeychain(service: kind.rawValue),
-                  useLocalStorage: { localStorage ?? UserDefaults.standard.bool(forKey: Self.localStoragePreference) })
+        self.init(kind: kind, directory: directory, keychain: SystemCredentialKeychain(service: kind.rawValue))
     }
 
-    init(kind: AppCredentialKind, directory: URL, keychain: any CredentialKeychain, useLocalStorage: @escaping () -> Bool) {
+    init(kind: AppCredentialKind, directory: URL, keychain: any CredentialKeychain) {
         local = PrivateCredentialFiles(directory: directory, service: kind.rawValue)
         self.keychain = keychain
-        self.useLocalStorage = useLocalStorage
     }
 
     public func load(_ id: UUID) throws -> Data? {
-        guard useLocalStorage() else { return try keychain.load(id) }
         if let data = try local.load(id) { return data }
         guard let data = try keychain.load(id) else { return nil }
 
@@ -41,8 +35,7 @@ public struct AppCredentialStore {
     }
 
     public func save(_ data: Data, id: UUID) throws {
-        if useLocalStorage() { try local.save(data, id: id) }
-        else { try keychain.save(data, id: id) }
+        try local.save(data, id: id)
     }
 
     public func delete(_ id: UUID) throws {
@@ -54,7 +47,6 @@ public struct AppCredentialStore {
 
 protocol CredentialKeychain {
     func load(_ id: UUID) throws -> Data?
-    func save(_ data: Data, id: UUID) throws
     func delete(_ id: UUID, allowInteraction: Bool) throws
 }
 
@@ -76,19 +68,6 @@ private struct SystemCredentialKeychain: CredentialKeychain {
         try check(status)
         guard let data = item as? Data else { throw CocoaError(.fileReadCorruptFile) }
         return data
-    }
-
-    func save(_ data: Data, id: UUID) throws {
-        var request = query(id)
-        let attributes = [kSecValueData as String: data]
-        let status = SecItemUpdate(request as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            request[kSecValueData as String] = data
-            request[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            try check(SecItemAdd(request as CFDictionary, nil))
-        } else {
-            try check(status)
-        }
     }
 
     func delete(_ id: UUID, allowInteraction: Bool) throws {

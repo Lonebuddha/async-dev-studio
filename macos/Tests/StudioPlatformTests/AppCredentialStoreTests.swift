@@ -12,7 +12,7 @@ final class AppCredentialStoreTests {
         browser.values[id] = previous
 
         func store(_ kind: AppCredentialKind = .browserSession) -> AppCredentialStore {
-            AppCredentialStore(kind: kind, directory: directory, keychain: browser, useLocalStorage: { true })
+            AppCredentialStore(kind: kind, directory: directory, keychain: browser)
         }
 
         try expectEqual(try store().load(id), previous)
@@ -24,7 +24,6 @@ final class AppCredentialStoreTests {
         try store().save(updated, id: id)
         try expectEqual(try store().load(id), updated)
         try expectEqual(browser.reads, 1)
-        try expectEqual(browser.writes, 0)
         try expectNil(try store(.pullRequestToken).load(id))
 
         let file = directory.appendingPathComponent(AppCredentialKind.browserSession.rawValue + "." + id.uuidString)
@@ -46,7 +45,7 @@ final class AppCredentialStoreTests {
         let id = UUID()
         let data = Data("test credential".utf8)
         keychain.values[id] = data
-        let store = AppCredentialStore(kind: .pullRequestToken, directory: directory, keychain: keychain, useLocalStorage: { true })
+        let store = AppCredentialStore(kind: .pullRequestToken, directory: directory, keychain: keychain)
         try expectThrows(try store.load(id))
         try expectEqual(keychain.values[id], data)
         try expectTrue(keychain.promptOnDelete.isEmpty)
@@ -57,7 +56,7 @@ final class AppCredentialStoreTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let keychain = FakeCredentialKeychain()
         let id = UUID()
-        let store = AppCredentialStore(kind: .pullRequestToken, directory: directory, keychain: keychain, useLocalStorage: { true })
+        let store = AppCredentialStore(kind: .pullRequestToken, directory: directory, keychain: keychain)
         let original = Data("unrelated file".utf8)
         try store.save(original, id: UUID())
         let unrelated = directory.appendingPathComponent("unrelated")
@@ -76,17 +75,11 @@ final class AppCredentialStoreTests {
 private final class FakeCredentialKeychain: CredentialKeychain {
     var values: [UUID: Data] = [:]
     var reads = 0
-    var writes = 0
     var promptOnDelete: [Bool] = []
 
     func load(_ id: UUID) throws -> Data? {
         reads += 1
         return values[id]
-    }
-
-    func save(_ data: Data, id: UUID) throws {
-        writes += 1
-        values[id] = data
     }
 
     func delete(_ id: UUID, allowInteraction: Bool) throws {

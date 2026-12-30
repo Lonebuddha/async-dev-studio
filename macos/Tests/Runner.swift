@@ -188,7 +188,7 @@ struct Runner {
         ]
         if ProcessInfo.processInfo.environment["STUDIO_WEBKIT_INTEGRATION"] == "1" {
             tests.append(("WebKit Teams Safari identity", { try await teams.testSafariIdentityIsVisibleToWebKitJavaScript() }))
-            tests.append(("WebKit and Keychain process restart", { try await BrowserIntegrationTests().testProfileSurvivesProcessRestart() }))
+            tests.append(("WebKit and local credentials survive process restart", { try await BrowserIntegrationTests().testProfileSurvivesProcessRestart() }))
         }
         if ProcessInfo.processInfo.environment["STUDIO_EDITOR_NATIVE_TESTS"] == "1" {
             tests.append(("CSV opens as a read-only spreadsheet and reloads from disk", { try editor.testSpreadsheetCSVOpensAndReloadsAsReadOnlyGrid() }))

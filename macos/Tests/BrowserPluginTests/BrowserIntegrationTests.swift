@@ -3,19 +3,23 @@ import BrowserPlugin
 import Foundation
 import WebKit
 
-/// Opt-in because these tests exercise real WebKit storage and macOS Keychain.
+/// Opt-in because these tests exercise real WebKit and local credential storage.
 @MainActor
 final class BrowserIntegrationTests {
     func testProfileSurvivesProcessRestart() async throws {
         let id = UUID()
+        let isolatedID = UUID()
         do {
             try await runChild("write", id: id)
             try await runChild("read", id: id)
+            try await runChild("isolation", id: isolatedID)
         } catch {
             try? await runChild("delete", id: id)
+            try? await runChild("delete", id: isolatedID)
             throw error
         }
         try await runChild("delete", id: id)
+        try await runChild("delete", id: isolatedID)
     }
 
     private func runChild(_ operation: String, id: UUID) async throws {
@@ -31,7 +35,7 @@ final class BrowserIntegrationTests {
 
     static func probe(operation: String, id: UUID) async throws {
         _ = NSApplication.shared
-        let vault = AppCookieVault(localStorage: false)
+        let vault = AppCookieVault()
         // Instantiate a store to initialize WebKit's main run loop before its removal API.
         _ = WKWebsiteDataStore.default()
         if operation == "delete" {
@@ -51,17 +55,14 @@ final class BrowserIntegrationTests {
             await jar.setCookie(session)
             await jar.setCookie(persistent)
             try await persistence.checkpoint()
+        } else if operation == "isolation" {
+            let cookies = await jar.allCookies()
+            try expectTrue(cookies.isEmpty)
         } else {
             let cookies = await jar.allCookies()
             try expectEqual(cookies.first { $0.name == "session" }?.value, "test-session")
             try expectEqual(cookies.first { $0.name == "persistent" }?.value, "test-persistent")
             try expectTrue(cookies.first { $0.name == "session" }?.isHTTPOnly == true)
-            // A different persistent profile must not inherit either cookie.
-            let otherID = UUID()
-            let other = WKWebsiteDataStore(forIdentifier: otherID)
-            let otherCookies = await WebKitCookieJar(store: other.httpCookieStore).allCookies()
-            try expectTrue(otherCookies.isEmpty)
-            try await WKWebsiteDataStore.remove(forIdentifier: otherID)
         }
     }
 }
