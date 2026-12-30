@@ -66,7 +66,7 @@ public struct PullRequestCredentials {
 
     public func token(for id: UUID) throws -> String {
         guard let data = try store.load(id), let token = String(data: data, encoding: .utf8), !token.isEmpty else {
-            throw PullRequestError.message("Configure this plugin to save its API token.")
+            throw PullRequestError.message("Enter your API token in Configure Pull Requests to save it on this Mac.")
         }
         return token
     }

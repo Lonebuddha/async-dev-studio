@@ -86,7 +86,7 @@ Bitbucket Cloud shows the first page as soon as it arrives. Use **Load More** to
 
 Configuration is validated before saving. A cancelled form leaves the instance unchanged. Saving configuration does not silently restart a running session: changes apply on its next start unless the app supports a clearly identified live update. The user can explicitly restart an instance to apply changes.
 
-Studio stores Pull Requests tokens and browser session cookies in user-only files under `~/Library/Application Support/AsyncDevStudio/Credentials/`. Existing Keychain items migrate when first accessed and may require one final approval. The files are unencrypted and accessible to other processes running under the same macOS account. Project metadata stores credential references.
+Studio stores Pull Requests tokens and browser session cookies in user-only files under `~/Library/Application Support/AsyncDevStudio/Credentials/`. Pull Requests uses local storage for all token operations. If a token was saved only in Keychain, enter it again under **Configure Pull Requests**. Existing browser cookie snapshots migrate from Keychain on first access and may require one final approval. The files are unencrypted and accessible to other processes running under the same macOS account. Project metadata stores credential references.
 
 ## Teams instances
 

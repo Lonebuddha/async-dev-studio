@@ -45,10 +45,30 @@ final class AppCredentialStoreTests {
         let id = UUID()
         let data = Data("test credential".utf8)
         keychain.values[id] = data
-        let store = AppCredentialStore(kind: .pullRequestToken, directory: directory, keychain: keychain)
+        let store = AppCredentialStore(kind: .browserSession, directory: directory, keychain: keychain)
         try expectThrows(try store.load(id))
         try expectEqual(keychain.values[id], data)
         try expectTrue(keychain.promptOnDelete.isEmpty)
+    }
+
+    func testPullRequestCredentialsUseOnlyLocalStorage() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let keychain = FakeCredentialKeychain()
+        let id = UUID()
+        let legacy = Data("legacy token".utf8)
+        let local = Data("local token".utf8)
+        keychain.values[id] = legacy
+        let store = AppCredentialStore(kind: .pullRequestToken, directory: directory, keychain: keychain)
+
+        try expectNil(try store.load(id))
+        try store.save(local, id: id)
+        try expectEqual(try store.load(id), local)
+        try store.delete(id)
+        try expectNil(try store.load(id))
+        try expectEqual(keychain.reads, 0)
+        try expectTrue(keychain.promptOnDelete.isEmpty)
+        try expectEqual(keychain.values[id], legacy)
     }
 
     func testLocalStorageRefusesCredentialSymlinks() throws {

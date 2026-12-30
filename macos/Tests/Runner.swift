@@ -62,6 +62,7 @@ struct Runner {
         var tests: [(String, () async throws -> Void)] = [
             ("local credentials migrate and survive reopening", { try AppCredentialStoreTests().testLocalCredentialMigrationSurvivesReopening() }),
             ("credential migration preserves Keychain after a local storage failure", { try AppCredentialStoreTests().testMigrationKeepsKeychainItemIfLocalStorageFails() }),
+            ("pull request credentials never query Keychain", { try AppCredentialStoreTests().testPullRequestCredentialsUseOnlyLocalStorage() }),
             ("local credentials reject symbolic links", { try AppCredentialStoreTests().testLocalStorageRefusesCredentialSymlinks() }),
             ("GitHub pull requests paginate, show details, and create", { try await PullRequestTests().testGitHubLoadsAllPagesAndCreatesPR() }),
             ("Bitbucket pull requests show details and create", { try await PullRequestTests().testBitbucketScopesRequestsToTheCloudAPI() }),

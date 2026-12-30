@@ -3,18 +3,22 @@ import SwiftUI
 
 public struct PullRequestPane: View {
     private let instance: AppInstance
+    private let configure: () -> Void
     @State private var api: PullRequestAPI?
     @State private var error: String?
     @State private var retry = 0
 
-    public init(instance: AppInstance) { self.instance = instance }
+    public init(instance: AppInstance, configure: @escaping () -> Void) {
+        self.instance = instance
+        self.configure = configure
+    }
 
     public var body: some View {
         Group {
             if let api {
                 PullRequestBrowser(api: api)
             } else if let error {
-                PullRequestLoadError(message: error) { retry += 1 }
+                PullRequestLoadError(message: error, configure: configure) { retry += 1 }
             } else {
                 ProgressView()
             }
@@ -343,13 +347,24 @@ private struct PullRequestSection<Value, Content: View>: View {
 
 private struct PullRequestLoadError: View {
     let message: String
+    let configure: (() -> Void)?
     let retry: () -> Void
+
+    init(message: String, configure: (() -> Void)? = nil, retry: @escaping () -> Void) {
+        self.message = message
+        self.configure = configure
+        self.retry = retry
+    }
+
     var body: some View {
         ContentUnavailableView {
             Label("Couldn’t Load Pull Requests", systemImage: "exclamationmark.triangle")
         } description: {
             Text(message).textSelection(.enabled)
         } actions: {
+            if let configure {
+                Button("Configure Pull Requests…", action: configure)
+            }
             Button("Retry", action: retry)
         }
     }

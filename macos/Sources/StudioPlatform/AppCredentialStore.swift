@@ -10,7 +10,7 @@ public enum AppCredentialKind: String {
 
 public struct AppCredentialStore {
     private let local: PrivateCredentialFiles
-    private let keychain: any CredentialKeychain
+    private let keychain: (any CredentialKeychain)?
 
     public init(_ kind: AppCredentialKind) {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -20,12 +20,12 @@ public struct AppCredentialStore {
 
     init(kind: AppCredentialKind, directory: URL, keychain: any CredentialKeychain) {
         local = PrivateCredentialFiles(directory: directory, service: kind.rawValue)
-        self.keychain = keychain
+        self.keychain = kind == .browserSession ? keychain : nil
     }
 
     public func load(_ id: UUID) throws -> Data? {
         if let data = try local.load(id) { return data }
-        guard let data = try keychain.load(id) else { return nil }
+        guard let keychain, let data = try keychain.load(id) else { return nil }
 
         // Keep the Keychain item until a local copy is readable. Normal reads then bypass Keychain.
         try local.save(data, id: id, replacing: false)
@@ -40,7 +40,7 @@ public struct AppCredentialStore {
 
     public func delete(_ id: UUID) throws {
         // Remove the fallback before the local copy so a failed deletion cannot restore stale data.
-        try keychain.delete(id, allowInteraction: true)
+        try keychain?.delete(id, allowInteraction: true)
         try local.delete(id)
     }
 }

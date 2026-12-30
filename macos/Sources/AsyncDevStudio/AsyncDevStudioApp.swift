@@ -363,7 +363,8 @@ struct WorkspaceView: View {
                         EditorPane(workspace: workspace).id(id)
                     } else if let id = model.selectedInstanceID,
                               let instance = model.openInstances.first(where: { $0.id == id && $0.appTypeID == PullRequestsPlugin.id }) {
-                        PullRequestPane(instance: instance).id(instance.id.uuidString + instance.configuration.base64EncodedString())
+                        PullRequestPane(instance: instance) { configure(instance, projectID: project.id) }
+                            .id(instance.id.uuidString + instance.configuration.base64EncodedString())
                     } else {
                         VStack(spacing: 16) {
                             Image(systemName: "folder").font(.system(size: 44)).foregroundStyle(.secondary)
